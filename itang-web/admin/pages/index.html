@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ITANG admin</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="images/logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=Fredoka:wght@600&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div id="team-bar" hidden><a class="link" id="see-shop" target="_blank" rel="noopener">See the shop</a> <button type="button" class="link" id="sign-out">Sign out</button></div>
+
+<header>
+  <a class="brand" href="#overview"><img src="images/logo.png" alt="" width="240" height="240">ITANG admin</a>
+  <nav id="admin-nav" aria-label="Admin" hidden>
+    <a href="#overview">Overview</a>
+    <a href="#orders">Orders <b id="new-count"></b></a>
+    <a href="#products">Products</a>
+    <a href="#sales">Sales</a>
+    <a href="#customers">Customers</a>
+    <a href="#settings">Settings</a>
+  </nav>
+</header>
+
+<main id="admin" class="band">
+  <p id="admin-wait" role="status">Opening the admin page…</p>
+  <form id="login" hidden novalidate>
+    <h1>Admin sign in</h1>
+    <p>For the people who run ITANG Peanut Creations.</p>
+    <input type="text" autocomplete="username" value="ITANG admin" hidden>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" aria-describedby="login-error">
+    <p class="error" id="login-error" role="alert"></p>
+    <button class="button main">Sign in</button>
+  </form>
+  <div id="admin-app" hidden>
+    <p id="admin-late" role="status" hidden>The orders can't be reached right now, so this list may be old. It updates by itself when the connection is back.</p>
+    <p id="only-look" class="note" hidden>This online copy shows the orders that were saved with the code. Make changes on the computer where the shop runs.</p>
+    <p id="alert-ask" class="note" hidden><span>Do you want a pop-up on this device when an order comes in?</span> <button type="button" class="link" id="ask-yes">Turn on</button> <button type="button" class="link" id="ask-no">Not now</button></p>
+
+    <section data-page="overview">
+      <h1>Overview</h1>
+      <div class="tiles" id="tiles"></div>
+      <div class="two">
+        <div>
+          <h2>Late, due today or tomorrow</h2>
+          <ul class="short-list" id="due-list"></ul>
+        </div>
+        <div>
+          <h2>Jars to prepare</h2>
+          <p>For orders that are confirmed or being prepared.</p>
+          <table id="jars-table"></table>
+        </div>
+      </div>
+    </section>
+
+    <section data-page="orders" hidden>
+      <div class="page-top"><h1>Orders</h1> <button type="button" class="button main" id="add-order">Add a texted order</button></div>
+      <div class="chips" id="status-tabs" role="group" aria-label="Show orders by status"></div>
+      <div class="tools">
+        <div><label for="find">Search by name, number or mobile</label><input id="find" type="search" autocomplete="off"></div>
+        <div><label for="sort">Sort by</label><select id="sort"><option value="new">Newest order first</option><option value="day">Delivery or pick-up day</option></select></div>
+      </div>
+      <p id="orders-empty" role="status"></p>
+      <ul id="orders-list"></ul>
+    </section>
+
+    <section data-page="products" hidden>
+      <h1>Products</h1>
+      <p>Customers see a new price or stock within a minute. Orders that were already placed keep their price.</p>
+      <form id="products-form" novalidate>
+        <div id="products-list"></div>
+        <p>Leave the stock empty if you do not count the jars. With a number, the page takes jars off when you confirm an order, and shows “Sold out” at 0.</p>
+        <p class="error" id="products-error" role="alert"></p>
+        <div class="save"><button class="button main">Save products</button> <span role="status" id="products-status"></span></div>
+      </form>
+    </section>
+
+    <section data-page="sales" hidden>
+      <div class="page-top"><h1>Sales</h1>
+        <div class="tools"><div><label for="range">Show</label><select id="range"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="0">This year, by month</option></select></div></div>
+      </div>
+      <p>Only orders that were delivered or picked up count as sales. Delivery fees are not included.</p>
+      <div class="tiles" id="sales-tiles"></div>
+      <h2>Sales <span id="chart-by"></span></h2>
+      <p id="chart-read" role="status"></p>
+      <div id="chart" tabindex="0" role="img"></div>
+      <details><summary>See the numbers as a table</summary><table id="chart-table"></table></details>
+      <h2>Jars sold</h2>
+      <table id="sold-table"></table>
+    </section>
+
+    <section data-page="customers" hidden>
+      <h1>Customers</h1>
+      <p>Made from the orders. Orders with the same mobile number are one customer.</p>
+      <p id="customers-empty"></p>
+      <ul class="short-list" id="customers-list"></ul>
+    </section>
+
+    <section data-page="settings" hidden>
+      <h1>Settings</h1>
+      <form id="shop-form" novalidate>
+        <h2>Taking orders</h2>
+        <label class="check"><input type="checkbox" id="set-open"> <span>The shop takes orders</span></label>
+        <div class="fields">
+          <div class="wide"><label for="set-notice">Notice on top of the shop (optional)</label><input id="set-notice" maxlength="200" aria-describedby="set-notice-hint"><p class="hint" id="set-notice-hint">For example: No deliveries on January 1.</p></div>
+        </div>
+        <h2>Days customers can choose</h2>
+        <div class="fields">
+          <div><label for="set-first">Earliest, days from today</label><input id="set-first" type="number" inputmode="numeric" min="0" max="30"><p class="hint">0 is today, 1 is tomorrow</p></div>
+          <div><label for="set-last">Latest, days from today</label><input id="set-last" type="number" inputmode="numeric" min="0" max="60"></div>
+        </div>
+        <fieldset class="days"><legend>Closed every</legend><div id="set-closed"></div></fieldset>
+        <h2>E-wallet account names</h2>
+        <p>Customers check this name before they send money.</p>
+        <div class="fields" id="set-owners"></div>
+        <p class="error" id="shop-error" role="alert"></p>
+        <div class="save"><button class="button main">Save settings</button> <span role="status" id="shop-saved"></span></div>
+      </form>
+      <h2>Alerts for new orders</h2>
+      <p>For this device only. They work while this admin site is open, also when another tab or program is in front.</p>
+      <label class="check"><input type="checkbox" id="set-sound"> <span>Ring a bell</span></label>
+      <label class="check"><input type="checkbox" id="set-pop"> <span>Show a pop-up</span></label>
+      <div class="save"><button type="button" class="outline" id="try-alert">Try it</button> <span role="status" id="alert-status"></span></div>
+      <h2>Password</h2>
+      <p>Everyone who knows the password can open this admin site. To change it, change ADMIN_PASSWORD in the file server/config.js, then start the site again. That also signs everyone out.</p>
+    </section>
+  </div>
+
+  <div id="messages">
+    <p id="sound-locked" hidden>Press anywhere on this page, so it can ring when an order comes in.</p>
+    <div id="new-alert" role="alert" hidden><span></span> <button type="button" class="button main" id="see-new"></button> <button type="button" class="close" id="close-new" aria-label="Close">&times;</button></div>
+    <div id="toast" role="status" hidden><span></span> <button type="button" class="link">Undo</button></div>
+  </div>
+
+  <dialog id="new-order" aria-labelledby="new-title">
+    <form id="new-form" novalidate>
+      <div class="final-top"><h2 id="new-title">Add a texted order</h2><button type="button" class="close" aria-label="Close">&times;</button></div>
+      <div class="fields">
+        <div class="wide"><label for="new-text">Paste the customer's text here, and the page fills in the rest</label><textarea id="new-text" rows="3"></textarea><p class="hint" id="new-read" role="status"></p></div>
+        <div><label for="new-name">Name</label><input id="new-name" maxlength="60" autocomplete="off"></div>
+        <div><label for="new-mobile">Mobile number</label><input id="new-mobile" type="tel" maxlength="20" autocomplete="off"></div>
+        <div><label for="new-way">Delivery or pick-up</label><select id="new-way"><option>Delivery</option><option>Pick-up</option></select></div>
+        <div><label for="new-day">Day</label><input id="new-day" type="date"></div>
+        <div class="wide" id="new-place"><label for="new-address">Address</label><input id="new-address" maxlength="200" autocomplete="off"><label class="check"><input type="checkbox" id="new-outside"> <span>Outside Butuan City, so there is a delivery fee</span></label></div>
+        <div><label for="new-pay">Payment</label><select id="new-pay"></select></div>
+        <div><label for="new-reference">Reference number (optional)</label><input id="new-reference" maxlength="30" autocomplete="off"></div>
+      </div>
+      <h3>Jars</h3>
+      <div class="new-jars" id="new-jars"></div>
+      <div class="fields"><div class="wide"><label for="new-notes">Notes (optional)</label><input id="new-notes" maxlength="160" autocomplete="off"></div></div>
+      <p class="total"><span id="new-count-jars"></span><span id="new-total"></span></p>
+      <p class="error" id="new-error" role="alert"></p>
+      <button class="button main">Add this order</button>
+    </form>
+  </dialog>
+</main>
+
+<script type="module" src="admin.js"></script>
+
+</body>
+</html>

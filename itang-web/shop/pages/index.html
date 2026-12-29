@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ITANG Peanut Creations</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Peanut butter, tablea discs and tablea powder in different sizes.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=Fredoka:wght@600&display=swap">
+<link rel="icon" href="images/logo.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header>
+  <a class="brand" href="#top"><img src="images/logo.png" alt="" width="240" height="240">ITANG Peanut Creations</a>
+  <nav id="shop-nav" aria-label="Main">
+    <a href="#ideas">Ideas</a>
+    <a href="#products">Products</a>
+    <a href="#find-us">Find us</a>
+    <a class="order-link" href="#order">Order <b id="order-count"></b></a>
+  </nav>
+</header>
+<p id="shop-notice" role="status" hidden></p>
+
+<div id="shop">
+<div class="band hero" id="top">
+  <div class="intro">
+    <h1>Peanut butter for the bread, tablea for the cup</h1>
+    <div>
+      <p>We make peanut butter and tablea cocoa, as discs or as powder. Each one comes in different sizes.</p>
+      <a class="button" href="#products">See the products</a>
+    </div>
+  </div>
+  <div class="lineup">
+    <a href="#make-tablea-discs"><img src="images/tablea-discs.jpg" alt="" width="1100" height="1100"><span>Tablea discs <small data-from="tablea-discs"></small></span></a>
+    <a href="#make-peanut-butter"><img src="images/peanut-butter.jpg" alt="" width="1100" height="1100"><span>Peanut butter <small data-from="peanut-butter"></small></span></a>
+    <a href="#make-tablea-powder"><img src="images/tablea-powder.jpg" alt="" width="1100" height="1100"><span>Tablea powder <small data-from="tablea-powder"></small></span></a>
+  </div>
+</div>
+
+<main>
+  <section id="ideas">
+    <div class="band ideas-intro">
+      <h2>Ideas you can make with each one</h2>
+      <p>We sell the jars. The dishes are ideas for you to make at home.</p>
+    </div>
+    <div id="idea-list"></div>
+  </section>
+
+  <section class="band" id="products">
+    <div>
+      <h2>Pick a product, then a size</h2>
+      <p class="allergy"><b>Food allergies:</b> our peanut butter contains peanuts. Please ask us before you buy if you have a food allergy.</p>
+    </div>
+    <div id="product-list"></div>
+  </section>
+
+  <section class="band" id="bundles">
+    <p class="or">OR</p>
+    <h2><span>Enjoy Our</span> Merienda Bundles</h2>
+    <div>
+      <h3>Buy 2 Large, get 1 Small free</h3>
+      <p>All three jars are the same product.</p>
+    </div>
+    <div id="pair-list"></div>
+    <article class="large-trio">
+      <img src="images/bundles/large-trio.jpg" alt="Large jars of tablea discs, peanut butter and tablea powder side by side" width="1500" height="900">
+      <div>
+        <h3>Large Trio</h3>
+        <p>One Large jar each of peanut butter, tablea discs and tablea powder.</p>
+        <p class="price" id="trio-price"></p>
+        <button type="button" class="button" id="trio-order" aria-label="Add to order: Large Trio">Add to order</button>
+      </div>
+    </article>
+  </section>
+
+  <section class="band" id="comments">
+    <h2>What customers say</h2>
+    <div class="quotes">
+      <figure>
+        <blockquote>“The peanut butter tastes really good! It’s creamy, delicious, and not overly sweet. You can really taste the peanuts, and it goes perfectly with bread. Definitely worth buying again!”</blockquote>
+        <figcaption><svg class="person" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="23" r="11"/><path d="M8 60a22 22 0 0 1 44 0z"/></svg><span><b>Emman</b><br>Peanut butter</span></figcaption>
+      </figure>
+      <figure>
+        <blockquote>“I love the rich chocolate flavor of the tablea! It has an authentic taste and makes a delicious hot chocolate drink. Perfect for relaxing in the morning or during rainy days. Highly recommended!”</blockquote>
+        <figcaption><svg class="person" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="23" r="11"/><path d="M8 60a22 22 0 0 1 44 0z"/></svg><span><b>Rosemary</b><br>Tablea powder</span></figcaption>
+      </figure>
+      <figure>
+        <blockquote>“Both products are amazing! The peanut butter is smooth and flavorful, while the tablea has a rich and satisfying chocolate taste. You can tell that they’re made with quality ingredients. Will definitely order again!”</blockquote>
+        <figcaption><svg class="person" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="23" r="11"/><path d="M8 60a22 22 0 0 1 44 0z"/></svg><span><b>Rosalia</b><br>Peanut butter and tablea discs</span></figcaption>
+      </figure>
+    </div>
+    <p class="small">*Customer comments are translated</p>
+  </section>
+
+  <section class="band" id="how-to-order">
+    <h2>How to order</h2>
+    <ol>
+      <li><span class="step-number" aria-hidden="true">1</span><h3>Choose your jars</h3><p>Pick a product and a size, or one of the bundles.</p></li>
+      <li><span class="step-number" aria-hidden="true">2</span><h3>Tell us where and when</h3><p>Free delivery within Butuan City, or pick up in Doongan.</p></li>
+      <li><span class="step-number" aria-hidden="true">3</span><h3>Choose how to pay</h3><p>GCash, Maya or cash. We text you to confirm your order.</p></li>
+    </ol>
+  </section>
+
+  <section class="band order" id="find-us">
+    <div>
+      <h2>Find us in Butuan City</h2>
+      <p class="address">📍 Doongan, Butuan City</p>
+      <p>Pick up your order here, or have it delivered. Delivery is free within Butuan City.</p>
+    </div>
+    <div>
+      <h3>Call or text us</h3>
+      <p class="contact"><span class="numbers"><a href="tel:09270276021">09270276021</a> / <a href="tel:09686743634">09686743634</a></span><br><span class="accepts"></span></p>
+    </div>
+  </section>
+</main>
+
+<!-- Shows up once there is a jar in the order -->
+<div class="bottom-bar" id="shop-bar" hidden>
+  <p><span id="shop-status" role="status"></span><b id="shop-total"></b></p>
+  <a class="button" href="#order">View order</a>
+</div>
+</div>
+
+<main id="order" hidden>
+  <form class="band" id="order-form" novalidate>
+    <div class="order-steps">
+      <div class="order-top"><h1>Your order</h1></div>
+
+      <section id="part-jars" class="step">
+        <h2><span class="step-number">1</span> Which jars, and how many? <span class="done-mark" hidden>✓ Done</span></h2>
+        <p class="error" id="order-list-error" role="alert"></p>
+        <p id="bundle-note" aria-live="polite"></p>
+        <p class="undo-note" hidden><span></span> <button type="button" class="link">Undo</button></p>
+        <div id="order-list"></div>
+        <button type="button" class="outline" id="add-jar"></button>
+      </section>
+
+      <section id="part-way" class="step">
+        <h2><span class="step-number">2</span> Delivery or pick-up? <span class="done-mark" hidden>✓ Done</span></h2>
+        <p class="error" id="way-error" role="alert"></p>
+        <div class="ways" role="radiogroup" aria-label="Delivery or pick-up" aria-describedby="way-error">
+          <label><input type="radio" name="way" id="way-delivery" value="Delivery"><span><b>Delivery</b> We bring it to you</span></label>
+          <label><input type="radio" name="way" id="way-pickup" value="Pick-up"><span><b>Pick-up</b> You come and get it</span></label>
+        </div>
+        <p id="pickup-note" hidden>Pick up your order at <b>📍 Doongan, Butuan City</b>.</p>
+
+        <div id="delivery-fields" hidden>
+          <h3 id="area-title">Where do we deliver?</h3>
+          <p class="error" id="area-error" role="alert"></p>
+          <div class="ways" role="radiogroup" aria-labelledby="area-title" aria-describedby="area-error">
+            <label><input type="radio" name="area" id="area-butuan" value="Butuan City"><span><b>Butuan City</b> Free delivery</span></label>
+            <label><input type="radio" name="area" id="area-outside" value="Outside"><span><b>Outside Butuan City</b> You pay the delivery fee</span></label>
+          </div>
+          <div class="fields" id="address-fields" hidden>
+            <div class="wide"><label for="street">House number and street</label><input id="street" autocomplete="address-line1" maxlength="80" aria-describedby="street-error"><p class="error" id="street-error"></p></div>
+            <div class="in-butuan"><label for="barangay">Barangay</label><select id="barangay" aria-describedby="barangay-error"></select><p class="error" id="barangay-error"></p></div>
+            <div class="far"><label for="far-barangay">Barangay</label><input id="far-barangay" autocomplete="address-line2" maxlength="60" aria-describedby="far-barangay-error"><p class="error" id="far-barangay-error"></p></div>
+            <div class="far"><label for="city">City or town, and province</label><input id="city" autocomplete="address-level2" maxlength="60" aria-describedby="city-error"><p class="error" id="city-error"></p></div>
+          </div>
+        </div>
+
+        <div class="fields" id="day-field" hidden>
+          <div class="wide"><label for="day" id="day-label"></label><select id="day" aria-describedby="day-rule day-error"></select><p class="hint" id="day-rule"></p><p class="error" id="day-error"></p></div>
+        </div>
+      </section>
+
+      <section id="part-pay" class="step">
+        <h2><span class="step-number">3</span> How will you pay? <span class="done-mark" hidden>✓ Done</span></h2>
+        <p>Only choose for now. You pay after you finalize the order.</p>
+        <p id="pay-note" role="status"></p>
+        <p class="error" id="pay-error" role="alert"></p>
+        <div class="ways" id="pay-list" role="radiogroup" aria-label="How will you pay?" aria-describedby="pay-error"></div>
+      </section>
+
+      <section id="part-details" class="step">
+        <h2><span class="step-number">4</span> Your details <span class="done-mark" hidden>✓ Done</span></h2>
+        <p>What you type stays on this device until you send your order. We use it only to prepare and deliver that order.</p>
+        <div class="fields">
+          <div><label for="customer">Name</label><input id="customer" autocomplete="name" maxlength="60" aria-describedby="customer-error"><p class="error" id="customer-error"></p></div>
+          <div><label for="mobile">Mobile number</label><input id="mobile" type="tel" autocomplete="tel" maxlength="20" aria-describedby="mobile-hint mobile-error"><p class="hint" id="mobile-hint">11 digits, starting with 09</p><p class="error" id="mobile-error"></p></div>
+          <div class="wide"><label for="notes">Notes, such as a landmark or a food allergy (optional)</label><textarea id="notes" rows="3" maxlength="160"></textarea></div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="summary">
+      <div class="summary-top">
+        <h2>Order summary</h2>
+        <button type="button" class="link" id="clear-order">Clear order</button>
+      </div>
+      <ul id="summary-list"></ul>
+      <div id="free-jars"></div>
+      <p class="total" id="summary-total" aria-live="polite"></p>
+      <p class="undo-note" hidden><span></span> <button type="button" class="link">Undo</button></p>
+      <p id="fee-note" hidden></p>
+      <ol id="checklist" aria-label="Steps to finish"></ol>
+      <button class="button finalize"></button>
+      <p id="finalize-status"></p>
+      <a href="#products">Add more products</a>
+    </aside>
+
+    <!-- Tablets and phones: the total and the button stay in reach at the bottom -->
+    <div class="bottom-bar order-bar">
+      <p><b id="bar-total"></b><span id="bar-steps" role="status"></span></p>
+      <button class="button finalize"></button>
+    </div>
+  </form>
+
+  <!-- Steps 5 and 6. Classes for-touch and for-computer show what suits the device. -->
+  <dialog id="final" aria-labelledby="final-title">
+    <div class="final-top">
+      <h2 id="final-title" tabindex="-1"></h2>
+      <button type="button" id="close-final" aria-label="Close">&times;</button>
+    </div>
+    <p id="final-lead"></p>
+    <div class="final-body">
+      <ol id="final-steps">
+        <li id="step-pay">
+          <h3><span class="step-number"></span> <span id="pay-title"></span> <span class="done-mark" hidden>✓ Done</span></h3>
+          <p id="pay-text"></p>
+          <div id="pay-account">
+            <p id="pay-copy">Copy the number, then send the amount to it in your <span class="app"></span> app.</p>
+            <p class="for-computer" id="pay-scan">Scan this QR code with your <span class="app"></span> app, or send the amount to the number.</p>
+            <img id="pay-qr" alt="" width="190" height="190" hidden>
+            <dl>
+              <dt>Amount</dt><dd id="pay-amount"></dd>
+              <dt>Number</dt><dd><span id="pay-number"></span> <button type="button" class="link" id="copy-number">Copy</button></dd>
+              <dt id="pay-owner-label">Account name</dt><dd id="pay-owner"></dd>
+            </dl>
+            <p id="number-status" role="status"></p>
+          </div>
+          <div class="fields" id="reference-field">
+            <div class="wide"><label for="reference">Reference number</label><input id="reference" autocomplete="off" autocapitalize="characters" maxlength="30" aria-describedby="reference-hint reference-error"><p class="hint" id="reference-hint"></p><p class="error" id="reference-error" role="alert"></p></div>
+            <div class="wide"><button type="button" class="outline" id="send-reference" hidden>Send the reference number</button><p id="reference-status" role="status"></p></div>
+          </div>
+        </li>
+        <li id="step-text">
+          <h3><span class="step-number"></span> Send us your order <span class="done-mark" hidden>✓ Done</span></h3>
+          <div id="pay-ask">
+            <p><b>Have you paid?</b> Type the reference number in step 5 first, so we can match your payment to your order.</p>
+            <button type="button" class="outline" id="pay-later">I will pay later</button>
+          </div>
+          <div id="send-tools">
+            <div id="place-way">
+              <button type="button" class="button main" id="place-order"></button>
+              <p class="hint" id="place-hint">Your order goes straight to us. We will text you to confirm it.</p>
+              <p id="place-locked" hidden><b>We are already working on this order.</b> Please text us so we can change it.</p>
+              <p id="place-status" role="alert"></p>
+            </div>
+            <p id="no-place" hidden>We can't take orders on this page right now. Please text yours to us.</p>
+            <details id="text-way">
+            <summary id="text-title"></summary>
+            <div class="text-tools">
+            <div class="for-touch send">
+              <p>The button opens a text message with your order already typed. You only press Send.</p>
+              <a class="button main" id="text-order">Text this order</a>
+              <p class="hint">It goes to <span id="text-first"></span>. <a class="link" id="text-second"></a></p>
+            </div>
+            <div class="scan">
+              <div id="text-qr" role="img" aria-label="QR code that opens a text message with this order"></div>
+              <p><span class="for-computer">Scan this with the camera of your phone. </span><span class="for-touch">No SIM card in this device? Scan this with your phone. </span>It opens a text message with your order already typed. Then press Send.</p>
+            </div>
+            <button type="button" class="outline" id="copy-order">Copy the order instead</button>
+            <p id="copy-status" role="status"></p>
+            <details id="text-details">
+              <summary>See the text</summary>
+              <textarea id="order-text" readonly aria-label="Your order as text"></textarea>
+            </details>
+            <div class="sent-question">
+              <p><b>Did you press Send in your messages?</b> This page can't see it, so please tell us.</p>
+              <button type="button" class="button main" id="sent-yes">Yes, I sent it</button>
+            </div>
+            </div>
+            </details>
+          </div>
+          <button type="button" class="link" id="send-again" hidden>Send it again</button>
+        </li>
+      </ol>
+      <section class="receipt" aria-label="Order receipt">
+        <img src="images/logo.png" alt="" width="240" height="240">
+        <h3>ITANG Peanut Creations</h3>
+        <p>📍 Doongan, Butuan City</p>
+        <dl id="receipt-order"></dl>
+        <ul id="receipt-list"></ul>
+        <div><p class="total" id="receipt-total"></p><p id="receipt-fee"></p></div>
+        <dl id="receipt-details"></dl>
+        <p class="receipt-note">This receipt lists your order. It is not proof of payment.</p>
+      </section>
+    </div>
+    <div class="after">
+      <button type="button" class="outline" id="change-order">Change this order</button>
+      <button type="button" class="link" id="finish">Start a new order</button>
+    </div>
+    <p id="finish-status" role="alert"></p>
+  </dialog>
+</main>
+
+<footer class="band">
+  <span>ITANG Peanut Creations</span>
+  <span>📍 Doongan, Butuan City</span>
+  <span class="numbers"><a href="tel:09270276021">09270276021</a> / <a href="tel:09686743634">09686743634</a></span>
+  <span class="accepts"></span>
+  <a class="link" href="credits.html">Photo credits</a>
+</footer>
+
+<script src="qrcode.js"></script>
+<script type="module" src="script.js"></script>
+
+</body>
+</html>
