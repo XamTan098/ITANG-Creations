@@ -20,13 +20,14 @@ Made for IT101 and IS108 (Human-Computer Interaction).
 
 - HTML, CSS and JavaScript, without a framework
 - Node.js for the server
-- Text files for the orders and settings. There is no database yet.
+- PostgreSQL for the orders and settings. Online it is a free Neon database. On your own computer it runs inside the project (PGlite), so there is no database to install.
 
 ## Install and run
 
 1. Install [Node.js](https://nodejs.org) 22 or newer.
 2. Open this folder in VS Code, then open a terminal with **Terminal > New Terminal**.
-3. Run `npm start`. Nothing else has to be installed.
+3. Run `npm install` (only the first time).
+4. Run `npm start`.
 
 | Site | Address |
 |---|---|
@@ -70,35 +71,12 @@ The LBC fees are for Metro Manila to Mindanao, used here for the other direction
 
 ## Where the orders are
 
-| File | What is in it |
-|---|---|
-| `saved/orders.txt` | Every order. The shop adds to it, and the admin site changes it. |
-| `saved/settings.txt` | Prices, stock, courier fees, pick-up days and notice from the admin site. `{}` means the first values, from `shared/products.js` and `shared/delivery.js`. |
+The shop and the admin site use the same database. The shop adds an order to it, and the admin site shows it within 20 seconds.
 
-You can also change these files by hand. The admin site shows the change within 20 seconds, without a new start. An order needs at least this:
+- **Online:** in the Neon database that is connected to both Vercel projects.
+- **On your computer:** in the folder `data`. It does not go to GitHub, and its orders are separate from the online ones. To start again without any orders, stop the sites with Ctrl + C, delete the folder `data`, and run `npm start` again.
 
-```json
-[
-  {
-    "details": {
-      "number": "IT-1230-1001",
-      "name": "Name of the customer",
-      "mobile": "09170000000",
-      "way": "Pick-up",
-      "day": "2027-01-05",
-      "address": "",
-      "pay": "Cash",
-      "items": [["peanut-butter-0", 2], ["tablea-discs-2", 1]]
-    }
-  }
-]
-```
-
-In `items`, 0 is Small, 1 is Medium and 2 is Large. The prices are worked out from the items. A delivery needs no `day`. One outside Butuan City also needs `"outside": true`, a `"province"` and a `"fee"`.
-
-To start again without any orders, put only `[]` in `saved/orders.txt`.
-
-**Keep the repository private.** The orders and the admin password are part of the code, so everyone who can see the code can see them. Don't push the orders of real customers.
+**Keep the repository private.** The admin password is part of the code, so everyone who can see the code can see it. Never write a database address in these files.
 
 ## More settings
 
@@ -111,25 +89,29 @@ The QR codes for GCash and Maya are `gcash-qr.png` and `maya-qr.png` in `shared/
 | `shop` | The site for customers: `pages` is what they see, `api` answers its requests |
 | `admin` | The site for the business, made the same way |
 | `shared` | Products, prices, bundle rules, couriers and delivery days (`delivery.js`), design and pictures that both use |
-| `server` | Reads and saves the text files (`storage.js`), checks orders, and keeps the password (`config.js`) |
-| `saved` | The orders and settings |
+| `server` | Database (`db.js`), checks on orders, and sign-in with the password (`config.js`) |
 
 `npm start` first runs `build.mjs`, which puts the pages and the shared files together in `shop/public` and `admin/public`. Don't change files there, because the next start replaces them.
 
 ## Put it online with Vercel
 
-The two sites are two Vercel projects that use this one repository: one with the Root Directory `shop`, one with `admin`. They need no environment variables. Write the address of the shop at `SHOP_URL` in `server/config.js`.
+The two sites are two Vercel projects that use this one repository and share **one** database.
 
-Vercel can't save files while a site runs, so without a database:
+| Vercel project | Root Directory | Database |
+|---|---|---|
+| Shop | `shop` | the Neon database |
+| Admin | `admin` | the same Neon database |
 
-- The online shop shows everything, but customers text their order. The page writes the text for them.
-- The online admin site shows the orders that were pushed with the code, but can't change them.
+1. Push the code to GitHub. Include `package-lock.json`.
+2. In Vercel, install [Neon](https://vercel.com/marketplace/neon) from the Marketplace. Choose the Singapore region and the free plan, turn Auth off, and create one database.
+3. Under **Storage**, open the database and connect it to the shop project and to the admin project. Keep Production selected, and leave the connection name (prefix) empty. This gives both projects the variable `DATABASE_URL`.
+4. Redeploy both projects. A deployment from before step 3 does not know the database.
 
-Paste a texted order into **Add a texted order** on the admin site of your computer. Then commit and push `saved/orders.txt`, and the online admin site shows it.
+The tables are made by themselves on the first visit. The admin password is `ADMIN_PASSWORD` in `server/config.js`. An environment variable with the same name wins over it. For the link **See the shop** on the admin site, write the address of the shop at `SHOP_URL` in the same file.
 
-## Use a database later
+**To check it:** open `/api/orders` on the shop site. `{}` means that the database works. `nodatabase` means that this project has no `DATABASE_URL`, or was not redeployed after connecting.
 
-Only `server/storage.js` reads and saves the data. `load()` gives `{ orders, settings }`, and `change()` runs some work on them and saves the result. Replace the inside of these two and add `await` where they are used in `shop/api`, `admin/api` and `server/everything.js`. When the database works on Vercel, set `readOnly` to `false`. Also limit how many orders one visitor can send in an hour, and delete the password from `server/config.js`: set `ADMIN_PASSWORD` in the Vercel project instead.
+Without a database, the shop still opens, but customers can only text their order, and nobody can sign in to the admin site.
 
 ## Group members
 

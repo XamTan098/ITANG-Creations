@@ -4,4 +4,4 @@ data/
 .env
 .env.*
 .vercel/
-*.txt.new
+itangweb/

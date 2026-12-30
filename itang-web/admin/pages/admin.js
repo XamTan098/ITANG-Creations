@@ -87,13 +87,11 @@ import { store } from "./store.js";
     toastTimer = setTimeout(() => { $("toast").hidden = true; }, 9000);
   };
   const FAILED = "That was not saved. Check your internet and try again.";
-  const LOOK = "That was not saved. This online copy only shows the orders.";
   // One change at a time, so two quick presses never overwrite each other
   let queue = Promise.resolve();
   const save = work => {
     const run = queue.then(work).then(() => true, error => {
       if (error?.code === "login") signIn();
-      else if (error?.code === "readonly") toast(LOOK);
       else toast(error?.code === "order" || error?.code === "settings" ? `That was not saved. ${error.message}.` : FAILED);
       return false;
     });
@@ -859,7 +857,8 @@ import { store } from "./store.js";
       $("login-error").textContent = {
         password: "That password is not right. Please type it again.",
         many: "Too many tries. Please wait 15 minutes.",
-        setup: "The admin password is not set yet. Set ADMIN_PASSWORD, with 8 characters or more, in the file server/config.js."
+        setup: "The admin password is not set yet. Set ADMIN_PASSWORD, with 8 characters or more, in the file server/config.js.",
+        nodatabase: "The database is not connected to this site yet. In Vercel, connect the same database to the shop project and the admin project, then redeploy both."
       }[error?.code] || "The server can't be reached. Check your internet and try again.";
       $("password").focus();
     }
@@ -869,11 +868,10 @@ import { store } from "./store.js";
   $("sign-out").addEventListener("click", () => store.signOut().then(() => location.reload(), () => toast("That did not work. Check your internet and try again.")));
 
   store.watch({
-    news: ({ orders, settings, shopUrl, readOnly }) => {
+    news: ({ orders, settings, shopUrl }) => {
       open = true;
       ["login", "admin-wait", "admin-late"].forEach(id => { $(id).hidden = true; });
       ["admin-app", "admin-nav", "team-bar"].forEach(id => { $(id).hidden = false; });
-      $("only-look").hidden = !readOnly;
       $("see-shop").hidden = !/^https:\/\//.test(shopUrl);
       $("see-shop").href = shopUrl;
       combine(orders);

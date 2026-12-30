@@ -1,8 +1,8 @@
 // Prices, stock, courier fees, days, notice and account names, for the team only
+import { together } from "../../server/db.js";
 import { everything } from "../../server/everything.js";
 import { handle, json, problem, readBody } from "../../server/http.js";
 import { needLogin } from "../../server/session.js";
-import { change } from "../../server/storage.js";
 import { CHOICES } from "../../shared/common.js";
 import { AREAS, courierOf, WEIGHTS } from "../../shared/delivery.js";
 import { PAYMENTS } from "../../shared/products.js";
@@ -24,11 +24,12 @@ export const PATCH = handle(async request => {
   needLogin(request);
   const wanted = await readBody(request);
   if (Object.entries(wanted).some(([name, value]) => !rules[name]?.(value))) throw problem(400, "settings", "A setting is wrong");
-  change(all => {
-    const next = { ...all.settings, ...wanted };
-    ["prices", "stock", "owners", "fees"].forEach(name => { if (wanted[name]) next[name] = { ...all.settings[name], ...wanted[name] }; });
+  await together(async db => {
+    const [{ data }] = (await db.query("select data from settings for update")).rows;
+    const next = { ...data, ...wanted };
+    ["prices", "stock", "owners", "fees"].forEach(name => { if (wanted[name]) next[name] = { ...data[name], ...wanted[name] }; });
     if ((next.last ?? 14) < (next.first ?? 1)) throw problem(400, "settings", "The latest day is before the earliest");
-    all.settings = next;
+    await db.query("update settings set data = $1", [next]);
   });
-  return json(everything());
+  return json(await everything());
 });
