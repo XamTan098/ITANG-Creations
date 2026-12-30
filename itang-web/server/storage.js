@@ -1,7 +1,7 @@
 // Keeps the orders and the settings of the shop in two text files, without a database:
 //
 //   saved/orders.txt     every order, the newest at the end
-//   saved/settings.txt   prices, stock, days and notice, empty until the team changes them
+//   saved/settings.txt   prices, stock, courier fees, days and notice, empty until the team changes them
 //
 // They can also be changed by hand. The sites read them again for every request.
 // To use a database one day, only this file has to change: load() gives both, and
@@ -24,7 +24,7 @@ const read = (file, name, empty) => {
   return value;
 };
 // An order that was typed by hand may leave out what is still the same for every new order
-const full = o => ({ key: String(o.details?.number || ""), customer: "", details: {}, status: "new", paid: false, fee: 0, took: false, times: {}, note: "", ...o });
+const full = o => ({ key: String(o.details?.number || ""), customer: "", details: {}, status: "new", paid: false, fee: Number(o.details?.fee) || 0, took: false, times: {}, note: "", ...o });
 
 export const load = () => ({
   orders: read(() => readFileSync(new URL("../saved/orders.txt", import.meta.url), "utf8"), "saved/orders.txt", []).map(full),

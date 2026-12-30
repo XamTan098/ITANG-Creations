@@ -27,8 +27,9 @@ export const POST = handle(async request => {
       if (error.code === "changed") error.more = { settings };
       throw error;
     }
-    if (old) old.details = { ...details, changed: Date.now() };
-    else orders.push({ key, customer, details, created: Date.now() });
+    // The fee is also kept outside the details, because the team can correct it
+    if (old) Object.assign(old, { details: { ...details, changed: Date.now() }, fee: details.fee || 0 });
+    else orders.push({ key, customer, details, fee: details.fee || 0, created: Date.now() });
   });
   return json({}, 200, { "set-cookie": customerCookie(code) });
 });

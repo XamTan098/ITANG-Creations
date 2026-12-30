@@ -3,6 +3,7 @@
 // is put in the page as plain text, never as code.
 import { alerts } from "./alerts.js";
 import { dayText, newNumber, pesos, priceOf, shop, statusName, STATUSES, two } from "./common.js";
+import { areaOf, AREAS, courierFee, courierOf, COURIERS, expectIn, kilos, mainCourier, plusDays, PROVINCES, WEIGHTS, whenText } from "./delivery.js";
 import { BUNDLES, DAYS, PAYMENTS, PRODUCTS } from "./products.js";
 import { store } from "./store.js";
 
@@ -42,6 +43,37 @@ import { store } from "./store.js";
   const due = o => o.total + o.fee;
   const openOrder = o => !["done", "cancelled"].includes(o.status);
 
+  /* ---- When an order should arrive ---- */
+
+  const inCity = o => o.way === "Delivery" && !o.outside;
+  const byCourier = o => o.way === "Delivery" && o.outside;
+  const carrier = o => courierOf(o.courier) || mainCourier();
+  // { from, to }, or null for a courier order that is not confirmed yet. Until it is
+  // confirmed, a delivery in the city is expected today or tomorrow, counted from the order.
+  const expectedOf = o => o.expected || (o.day ? { from: o.day, to: o.day } : inCity(o) && o.placed ? expectIn(isoDay(new Date(o.placed))) : null);
+  const isLate = o => openOrder(o) && (expectedOf(o)?.to || "9") < dayFromNow(0);
+  // Moved to a later day than the customer was promised first
+  const isDelayed = o => openOrder(o) && Boolean(o.expected && o.promised && o.expected.to > o.promised);
+  const expectText = o => {
+    const e = expectedOf(o);
+    return e ? whenText(e, dayFromNow(0), o.outside) : "";
+  };
+  // "today or tomorrow, Thu, Dec 31" for the list
+  const arrival = o => {
+    const e = expectedOf(o);
+    if (!openOrder(o)) return o.outside ? o.province || "outside Butuan City" : o.way === "Delivery" ? "Butuan City" : dayText(o.day);
+    if (!e) return "date set when you confirm";
+    return `${o.outside ? "ETA " : isDelayed(o) ? "delayed to " : ""}${isLate(o) ? dayText(e.to) : expectText(o)}${isLate(o) ? " (late)" : ""}`;
+  };
+  // A customer needs a text when the order is confirmed, when the expected day moves, and
+  // when it leaves with the courier or is ready to pick up. told is what the last text said.
+  const news = o => {
+    if (!["confirmed", "preparing", "ready"].includes(o.status)) return "";
+    const e = expectedOf(o), step = o.status === "ready" && !inCity(o) ? "ready" : "confirmed";
+    return `${step} ${e?.from} ${e?.to}`;
+  };
+  const needsText = o => Boolean(o.mobile && news(o) && o.told !== news(o));
+
   /* ---- Changes ---- */
 
   let toastTimer;
@@ -74,7 +106,7 @@ import { store } from "./store.js";
     const from = (list.find(x => x.key === o.key) || o).status;
     if (from === status) return;
     await store.changeOrder(o.key, { status });
-    if (!quiet) toast(`${o.number} is now ${statusName(status, o.way).toLowerCase()}.`, () => setStatus(o, from, true));
+    if (!quiet) toast(`${o.number} is now ${statusName(status, o.way, o.outside).toLowerCase()}.`, () => setStatus(o, from, true));
   });
   const setPaid = (o, paid) => save(async () => {
     await store.changeOrder(o.key, { paid });
@@ -83,7 +115,7 @@ import { store } from "./store.js";
 
   /* ---- The list of orders ---- */
 
-  const filter = { status: "all", find: "", sort: "new" };
+  const filter = { status: "all", find: "", sort: "new", where: "all" };
   // An order that just changed stays in view until another filter is chosen
   const kept = new Set();
   const rows = new Map();
@@ -91,28 +123,41 @@ import { store } from "./store.js";
   const chip = status => el("span", `chip is-${status}`);
   const fillChip = (e, o) => {
     e.className = `chip is-${o.status}`;
-    set(e, statusName(o.status, o.way));
+    set(e, statusName(o.status, o.way, o.outside));
   };
   const nextStep = o => ({
     new: ["confirmed", "Confirm order"],
     confirmed: ["preparing", "Start preparing"],
-    preparing: ["ready", "Mark as ready"],
+    preparing: ["ready", o.outside ? "Mark as shipped" : "Mark as ready"],
     ready: ["done", o.way === "Delivery" ? "Mark as delivered" : "Mark as picked up"]
   })[o.status];
 
   // Only plain letters, because a peso sign makes a text message cost more
   const message = o => {
     const app = PAYMENTS.find(p => p.name === o.pay);
-    const to = o.way === "Delivery" ? "delivery" : "pick-up";
-    const owed = o.paid ? "" : app
+    const owed = o.paid ? "" : o.reference ? ` We are checking your payment, reference ${o.reference}.` : app
       ? ` Please send ${pesos(due(o))} by ${app.name} to ${app.number}, then text us the reference number.`
       : ` Please prepare ${pesos(due(o))} in cash.`;
-    const fee = o.fee ? ` The delivery fee is ${pesos(o.fee)}, so the total is ${pesos(due(o))}.` : "";
+    const total = `${jars(o.jars)}, ${pesos(due(o))}${o.fee ? ` with ${pesos(o.fee)} for delivery` : ""}`;
+    const e = expectedOf(o), late = isDelayed(o) ? " We are sorry for the wait." : "";
+    // Only the last expected day is a promise, and "by" says so when a day has passed
+    const expect = e ? whenText(e, dayFromNow(0), o.outside) : "";
+    const confirmed = o.way === "Pick-up" && isDelayed(o)
+      ? `Your order ${o.number} is delayed. You can pick it up at Doongan, Butuan City on ${dayText(e.to)}.${late} Text us if this does not work for you.`
+      : o.way === "Pick-up"
+      ? `Your order ${o.number} (${total}) is confirmed. You can pick it up at Doongan, Butuan City on ${dayText(e?.to || o.day)}.${owed}`
+      : isDelayed(o)
+      ? `Your order ${o.number} is delayed. The new expected ${o.outside ? "arrival" : "delivery"} is ${expect}.${late} Text us if this does not work for you.`
+      : o.outside
+      ? `Your order ${o.number} (${total}) is confirmed. We ship it to ${o.province || "you"} with ${carrier(o).name}. Expected arrival: ${expect}.${owed} We text you the tracking number once it is on the way.`
+      : `Your order ${o.number} (${total}) is confirmed. Expect your delivery ${expect}. We text you if it takes longer.${owed}`;
     return `Hi ${o.name}, this is ITANG. ` + ({
-      new: `We received your order ${o.number}: ${jars(o.jars)}, ${pesos(o.total)}.`,
-      confirmed: `Your order ${o.number} (${jars(o.jars)}, ${pesos(o.total)}) is confirmed for ${to} on ${dayText(o.day)}.${fee}${owed}`,
-      preparing: `We are preparing your order ${o.number} for ${to} on ${dayText(o.day)}.${fee}`,
-      ready: o.way === "Delivery" ? `Your order ${o.number} is ready. We deliver it on ${dayText(o.day)}.${owed}`
+      new: `We received your order ${o.number}: ${total}. We text you again when it is confirmed.`,
+      confirmed,
+      preparing: confirmed,
+      ready: o.outside
+        ? `Your order ${o.number} is on the way with ${carrier(o).name}.${o.tracking ? ` Tracking number: ${o.tracking}. Follow it on ${carrier(o).site}.` : ""} Expected arrival: ${expect}.${late}${o.paid ? "" : owed}`
+        : o.way === "Delivery" ? `Your order ${o.number} is ready. We deliver it ${expect}.${late}${owed}`
         : `Your order ${o.number} is ready. You can pick it up at Doongan, Butuan City.${owed}`,
       done: `Thank you for your order ${o.number}!`,
       cancelled: `Your order ${o.number} is cancelled. Text us if this is a mistake.`
@@ -158,6 +203,48 @@ import { store } from "./store.js";
     feeLabel.htmlFor = fee.id;
     const feeField = el("div", "", feeLabel, fee);
 
+    // When it should arrive. A later day makes the message below say that it is delayed.
+    const field = (label, id, tag, more) => {
+      const input = el(tag);
+      Object.assign(input, { id: `${id}-${key}` }, more);
+      const l = el("label", "", label);
+      l.htmlFor = input.id;
+      return { input, box: el("div", "", l, input), label: l };
+    };
+    const saveDays = (from, to) => save(() => store.changeOrder(key, { expected: { from, to } }))
+      .then(ok => { if (ok) toast(`${now().number}: expected ${expectText(now())}. Please text the customer.`); });
+    const from = field("Arrives from", "from", "input", { type: "date" }), until = field("Expected by", "until", "input", { type: "date" });
+    until.input.addEventListener("change", () => {
+      const o = now(), to = until.input.value;
+      if (!to) { until.input.value = expectedOf(o)?.to || ""; return; }
+      const first = o.outside && from.input.value ? from.input.value : to;
+      saveDays(first < to ? first : to, to);
+    });
+    from.input.addEventListener("change", () => {
+      const e = expectedOf(now()), first = from.input.value;
+      if (!first) { from.input.value = e?.from || ""; return; }
+      saveDays(first, e && e.to > first ? e.to : first);
+    });
+    const later = button("outline", "Delay by one day", () => {
+      const o = now(), e = expectedOf(o), base = e.to < dayFromNow(0) ? dayFromNow(0) : e.to;
+      let to = plusDays(base, 1);
+      while (DAYS.closed.includes(new Date(to).getUTCDay())) to = plusDays(to, 1);
+      saveDays(o.outside ? plusDays(e.from, 1) : to, to);
+    });
+    const dayHint = el("p", "hint");
+    const days = el("div", "", el("div", "actions days-row", from.box, until.box, later), dayHint);
+
+    // The parcel: which courier, and the number that the courier gives
+    const by = field("Courier", "courier", "select", {});
+    COURIERS.forEach(c => by.input.append(new Option(c.name)));
+    by.input.addEventListener("change", () => save(() => store.changeOrder(key, { courier: by.input.value }))
+      .then(ok => { if (ok) toast(`${now().number} goes with ${by.input.value}. The fee the customer pays stays the same.`); }));
+    const track = field("Tracking number", "track", "input", { maxLength: 40, autocomplete: "off" });
+    track.input.addEventListener("change", () => save(() => store.changeOrder(key, { tracking: track.input.value.trim() }))
+      .then(ok => { if (ok) toast(`Tracking number of ${now().number} saved.`); }));
+    const parcel = el("div", "actions", by.box, track.box);
+    const told = () => { const o = now(); if (needsText(o)) save(() => store.changeOrder(key, { told: news(o) })); };
+
     const note = el("textarea");
     Object.assign(note, { id: `note-${key}`, rows: 2, maxLength: 500 });
     note.addEventListener("change", () => save(() => store.changeOrder(key, { note: note.value.trim() }))
@@ -177,36 +264,42 @@ import { store } from "./store.js";
         getSelection().selectAllChildren(words);
         copied.textContent = "Copying is blocked here. The message is selected, so copy it by hand.";
       }
+      told();
     });
+    send.addEventListener("click", told);
 
     const body = el("div", "row-body",
       warn,
       el("div", "actions", next, el("div", "", otherLabel, other), pay),
       el("div", "row-parts",
         el("div", "", el("h3", "", "Order"), lines, total, facts, history),
-        el("div", "", feeField,
+        el("div", "", days, parcel, feeField,
           el("div", "", el("h3", "", "Message for the customer"), words, el("div", "actions", send, copy), copied),
           el("div", "", noteLabel, note))));
     body.hidden = true;
 
     let shown;
     const update = o => {
-      const state = JSON.stringify([o, shop.stock, PAYMENTS]);
+      const state = JSON.stringify([o, shop.stock, PAYMENTS, dayFromNow(0), mainCourier().name]);
       if (state === shown) return;
       shown = state;
       fillChip(status, o);
       set(name, o.name);
       set(number, o.number);
-      set(about, `${o.way}, ${dayText(o.day)}${openOrder(o) && o.day && o.day < dayFromNow(0) ? " (late)" : ""}`);
+      set(about, `${o.outside ? carrier(o).name : o.way}, ${arrival(o)}`);
       set(money, pesos(due(o)));
       tags.replaceChildren(...[o.paid ? "Paid" : o.status === "cancelled" ? "" : o.reference ? "Check payment" : "Not paid",
-        o.changed && o.status === "new" ? "Changed by customer" : ""].filter(Boolean).map(t => el("span", "tag", t)));
+        needsText(o) ? "Text not sent" : "", o.changed && o.status === "new" ? "Changed by customer" : ""].filter(Boolean).map(t => el("span", "tag", t)));
       open.setAttribute("aria-label", `${o.name}, ${o.number}, ${status.textContent}, ${about.textContent}, ${money.textContent}, ${[...tags.children].map(t => t.textContent).join(", ")}`);
 
       const short = o.took ? [] : o.items.filter(([id, n]) => shop.stock[id] !== null && shop.stock[id] < n);
       const warnings = [
         openOrder(o) && short.length ? `Not enough stock: ${short.map(([id, n]) => `${SIZES.find(s => s.id === id).name} (needs ${n}, has ${Math.max(0, shop.stock[id])})`).join("; ")}.` : "",
         openOrder(o) && o.outside && !o.fee ? "Set the delivery fee, then text it to the customer." : "",
+        isLate(o) ? `This order is late. ${o.outside && o.status === "ready" ? `Check the parcel on ${carrier(o).site}, then set` : "Set"} a new expected day and text the customer.` : "",
+        o.outside && !o.paid && ["confirmed", "preparing"].includes(o.status) ? "Not paid yet. Ship it only after you have the payment." : "",
+        o.outside && o.status === "ready" && !o.tracking ? "Add the tracking number, so the customer can follow the parcel." : "",
+        needsText(o) && !isLate(o) ? `Send the message below, so the customer knows ${isDelayed(o) ? "the new day" : o.way === "Pick-up" ? "about it" : "when to expect it"}.` : "",
         o.reference && !o.paid && o.status !== "cancelled" ? `Check reference ${o.reference} in ${o.pay} before you mark it as paid.` : ""
       ].filter(Boolean);
       set(warn, warnings.join(" "));
@@ -216,6 +309,7 @@ import { store } from "./store.js";
       next.hidden = !step;
       if (step) set(next, step[1]);
       if (document.activeElement !== other) other.value = o.status;
+      [...other.options].at(-3).textContent = statusName("ready", o.way, o.outside);
       [...other.options].at(-2).textContent = statusName("done", o.way);
       set(pay, o.paid ? "Mark as not paid" : "Mark as paid");
       pay.hidden = o.status === "cancelled" && !o.paid;
@@ -229,17 +323,30 @@ import { store } from "./store.js";
       set(total.lastElementChild, pesos(due(o)));
       facts.replaceChildren(...[
         ["Mobile", o.mobile || "None"],
-        [o.way, dayText(o.day, true)],
-        ...(o.way === "Delivery" ? [["Address", o.address || "None"]] : []),
+        ...(o.way === "Delivery" ? [
+          ["Delivery", o.outside ? `${carrier(o).name}${o.weight ? `, about ${kilos(o.weight)}` : ""}` : "Within Butuan City, free"],
+          ["Expected", !expectedOf(o) ? "Set when you confirm" : openOrder(o) ? expectText(o) : `By ${dayText(expectedOf(o).to)}`],
+          ["Address", o.address || "None"]
+        ] : [["Pick-up", dayText(expectedOf(o)?.to || o.day, true)]]),
         ["Payment", `${o.pay}, ${o.paid ? "paid" : "not paid"}${o.reference ? `, reference ${o.reference}` : ""}`],
         ...(o.notes ? [["Notes", o.notes]] : []),
         ["Came in by", o.source === "page" ? "The order page" : "Text, added by the team"]
       ].flatMap(([a, b]) => [el("dt", "", a), el("dd", "", b)]));
       const times = [["Placed", o.placed], ["Changed by the customer", o.changed],
-        ...[...STATUSES.slice(1), "cancelled"].map(s => [statusName(s, o.way), Number(o.times[s])])].filter(([, t]) => t).sort((a, b) => a[1] - b[1]);
+        ...[...STATUSES.slice(1), "cancelled"].map(s => [statusName(s, o.way, o.outside), Number(o.times[s])])].filter(([, t]) => t).sort((a, b) => a[1] - b[1]);
       set(history, times.map(([what, t]) => `${what} ${when(t)}`).join(". "));
 
-      feeField.hidden = !o.outside;
+      feeField.hidden = parcel.hidden = !o.outside;
+      const e = expectedOf(o);
+      days.hidden = !openOrder(o) || o.status === "new" || !e;
+      from.box.hidden = !o.outside;
+      set(until.label, o.way === "Pick-up" ? "Pick-up day" : o.outside ? "Arrives by" : "Expected by");
+      if (e && document.activeElement !== from.input) from.input.value = e.from;
+      if (e && document.activeElement !== until.input) until.input.value = e.to;
+      set(dayHint, o.outside ? `${carrier(o).name} usually takes ${(carrier(o).days[areaOf(o.province)] || carrier(o).days.Island).join(" to ")} days to ${o.province || "this place"}.`
+        : isDelayed(o) ? `First promised by ${dayText(o.promised)}.` : "Will it take longer? Move the day, then send the new message.");
+      if (document.activeElement !== by.input) by.input.value = carrier(o).name;
+      if (document.activeElement !== track.input) track.input.value = o.tracking || "";
       if (document.activeElement !== fee) fee.value = o.fee || "";
       if (document.activeElement !== note) note.value = o.note;
       set(words, message(o));
@@ -272,26 +379,30 @@ import { store } from "./store.js";
 
   const showOrders = () => {
     const words = filter.find.toLowerCase().split(/\s+/).filter(Boolean);
-    const found = list.filter(o => words.every(w => `${o.name} ${o.number} ${o.mobile}`.toLowerCase().includes(w)));
+    const places = { all: () => true, city: inCity, courier: byCourier, pickup: o => o.way === "Pick-up" };
+    const found = list.filter(o => places[filter.where](o) && words.every(w => `${o.name} ${o.number} ${o.mobile} ${o.tracking || ""}`.toLowerCase().includes(w)));
+    if ($("where").value !== filter.where) $("where").value = filter.where;
     tabs.forEach(t => {
       set(t.n, t.status === "all" ? found.length : found.filter(o => o.status === t.status).length);
       t.b.setAttribute("aria-pressed", t.status === filter.status);
     });
+    const last = o => openOrder(o) ? expectedOf(o)?.to || "9" : "99";
     const shown = found.filter(o => filter.status === "all" || o.status === filter.status || kept.has(o.key))
-      .sort((a, b) => filter.sort === "day" ? (a.day || "9").localeCompare(b.day || "9") || a.placed - b.placed : b.placed - a.placed);
+      .sort((a, b) => filter.sort === "day" ? last(a).localeCompare(last(b)) || a.placed - b.placed : b.placed - a.placed);
     shown.forEach(o => {
       if (!rows.has(o.key)) rows.set(o.key, makeRow(o.key));
       rows.get(o.key).update(o);
     });
     place($("orders-list"), shown.map(o => rows.get(o.key).root));
     set($("orders-empty"), shown.length ? "" : !list.length ? "No orders yet. New orders show up here by themselves."
-      : words.length ? "No order matches your search." : "No orders with this status.");
+      : words.length ? "No order matches your search." : "No orders with these choices.");
   };
   $("find").addEventListener("input", e => { filter.find = e.target.value; kept.clear(); showOrders(); });
+  $("where").addEventListener("change", e => { filter.where = e.target.value; kept.clear(); showOrders(); });
   $("sort").addEventListener("change", e => { filter.sort = e.target.value; showOrders(); });
 
   const showOne = o => {
-    Object.assign(filter, { status: "all", find: "" });
+    Object.assign(filter, { status: "all", find: "", where: "all" });
     $("find").value = "";
     location.hash = "orders";
     go();
@@ -317,8 +428,8 @@ import { store } from "./store.js";
     box.shown = now;
     box.replaceChildren(...make());
   };
-  const showStatus = status => () => {
-    Object.assign(filter, { status, find: "" });
+  const showStatus = (status, where = "all") => () => {
+    Object.assign(filter, { status, find: "", where });
     $("find").value = "";
     kept.clear();
     location.hash = "orders";
@@ -335,9 +446,18 @@ import { store } from "./store.js";
   const smallOrder = o => {
     const status = chip(o.status);
     fillChip(status, o);
-    return el("li", "", pressable("", () => showOne(o), status,
-      el("span", "", el("b", "", o.name), ` ${o.way}, ${jars(o.jars)}`),
-      el("span", "", o.day < dayFromNow(0) ? `Late, ${dayText(o.day)}` : o.day === dayFromNow(0) ? "Today" : "Tomorrow")));
+    const place = o.outside ? o.province || o.address : inCity(o) ? o.address.split(", ").at(-2) || o.address : "Pick-up";
+    const e = expectedOf(o), first = text => text.charAt(0).toUpperCase() + text.slice(1);
+    const day = !e ? "ETA when confirmed" : isLate(o) ? `Late, ${dayText(e.to)}` : isDelayed(o) ? `Delayed to ${expectText(o)}` : o.outside ? `ETA ${expectText(o)}` : first(expectText(o));
+    return el("li", isLate(o) ? "late" : "", pressable("", () => showOne(o), status,
+      el("span", "", el("b", "", o.name), ` ${place}, ${jars(o.jars)}`),
+      el("span", "day", day, ...[o.outside && o.status === "ready" ? o.tracking || "No tracking number" : "", needsText(o) ? "Text not sent" : ""]
+        .filter(Boolean).map(t => el("small", "", t)))));
+  };
+  // One list of the overview, with the most urgent order first
+  const fillDue = (id, them, none) => {
+    them.sort((a, b) => (expectedOf(a)?.to || "9").localeCompare(expectedOf(b)?.to || "9") || a.placed - b.placed);
+    fillOnce($(id), [them, dayFromNow(0)], () => them.length ? them.map(smallOrder) : [el("li", "none", none)]);
   };
 
   const showOverview = () => {
@@ -350,15 +470,23 @@ import { store } from "./store.js";
     const tiles = [
       ["To confirm", with_("new").length, "New orders", "new"],
       ["To prepare", making.length, "Confirmed or preparing", "confirmed"],
-      ["Ready", with_("ready").length, "To deliver or hand over", "ready"],
+      ["Ready", with_("ready").filter(o => !o.outside).length, "To deliver or hand over", "ready"],
+      ["With the courier", with_("ready").filter(byCourier).length, "On the way", "ready", "courier"],
       ["Not paid yet", pesos(unpaid.reduce((sum, o) => sum + due(o), 0)), orders(unpaid.length)],
       ["Sales this month", money(sold), orders(sold.length)]
     ];
-    fillOnce($("tiles"), tiles, () => tiles.map(([a, b, c, s]) => tile([a, b, c, s && showStatus(s)])));
+    fillOnce($("tiles"), tiles, () => tiles.map(([a, b, c, s, where]) => tile([a, b, c, s && showStatus(s, where)])));
 
-    const soon = list.filter(o => openOrder(o) && o.day && o.day <= dayFromNow(1)).sort((a, b) => a.day.localeCompare(b.day));
-    fillOnce($("due-list"), [soon.map(o => [o.key, o.status, o.name, o.jars, o.day]), dayFromNow(0)],
-      () => soon.length ? soon.map(smallOrder) : [el("li", "none", "Nothing is due today or tomorrow.")]);
+    const open = list.filter(openOrder), city = open.filter(inCity), sent = open.filter(byCourier);
+    const parts = (...them) => them.filter(([n]) => n).map(([n, words]) => `${n} ${words}`).join(", ");
+    fillDue("city-list", city, "No open deliveries in the city.");
+    set($("city-sum"), parts([city.length, "to deliver"], [city.filter(isLate).length, "late"], [city.filter(isDelayed).length, "delayed"]) || "Free delivery, today or tomorrow while stock lasts.");
+    fillDue("courier-list", sent, "No open orders for the courier.");
+    const leaving = sent.filter(o => o.status !== "ready"), fees = leaving.reduce((sum, o) => sum + o.fee, 0);
+    set($("courier-name"), mainCourier().name);
+    set($("courier-sum"), sent.length ? `${parts([leaving.length, "to ship"], [sent.length - leaving.length, "on the way"], [sent.filter(isLate).length, "late"])}${fees ? `. Fees to pay the courier: ${pesos(fees)}` : ""}.`
+      : "Shows what to ship, what is on the way, and when it should arrive.");
+    fillDue("due-list", open.filter(o => o.way === "Pick-up" && (expectedOf(o)?.to || "9") <= dayFromNow(1)), "No pick-ups today or tomorrow.");
 
     const need = SIZES.map(s => [s, making.reduce((sum, o) => sum + o.items.filter(([id]) => id === s.id).reduce((a, [, n]) => a + n, 0), 0)]).filter(([, n]) => n);
     fillOnce($("jars-table"), need.map(([s, n]) => [s.id, n]), () => need.length
@@ -392,7 +520,8 @@ import { store } from "./store.js";
       return bar;
     });
     const total = sold.reduce((sum, o) => sum + o.total, 0);
-    const tiles = [["Sales", pesos(total), ""], ["Orders", sold.length, ""], ["Average order", pesos(sold.length ? Math.round(total / sold.length) : 0), ""]];
+    const tiles = [["Sales", pesos(total), ""], ["Orders", sold.length, ""], ["Average order", pesos(sold.length ? Math.round(total / sold.length) : 0), ""],
+      ["Delivery fees", pesos(sold.reduce((sum, o) => sum + o.fee, 0)), "Paid on to the courier"]];
     fillOnce($("sales-tiles"), tiles, () => tiles.map(tile));
     set($("chart-by"), range ? "by day" : "by month");
     const most = Math.max(...bars.map(b => b.sum));
@@ -442,7 +571,7 @@ import { store } from "./store.js";
     const all = [...people.values()].sort((a, b) => b.spent - a.spent || b.n - a.n);
     set($("customers-empty"), all.length ? "" : "No customers yet. They show up with their first order.");
     fillOnce($("customers-list"), all, () => all.map(c => el("li", "", pressable("", () => {
-      Object.assign(filter, { status: "all", find: c.mobile || c.name });
+      Object.assign(filter, { status: "all", find: c.mobile || c.name, where: "all" });
       $("find").value = filter.find;
       kept.clear();
       location.hash = "orders";
@@ -469,6 +598,30 @@ import { store } from "./store.js";
   $("set-owners").innerHTML = PAYMENTS.map(p => `
     <div><label for="owner-${p.name}">${p.name} ${p.number}</label><input id="owner-${p.name}" maxlength="60" autocomplete="off"></div>`).join("");
 
+  // The fees of each courier: one row for each weight, one column for each area
+  $("set-courier").append(...COURIERS.map(c => new Option(c.name)));
+  const feeId = (c, area, i) => `fee-${COURIERS.indexOf(c)}-${area}-${i}`;
+  $("set-fees").innerHTML = COURIERS.map(c => `
+    <details><summary>Fees of ${c.name.replace("&", "&amp;")}</summary><div class="wide-table"><table><thead><tr><th scope="col">Up to</th>${AREAS.map(a => `<th scope="col">${a}</th>`).join("")}</tr></thead>
+      <tbody>${WEIGHTS.map((w, i) => `<tr><th scope="row">${w} kg</th>${AREAS.map(a => `<td><input id="${feeId(c, a, i)}" type="number" inputmode="numeric" min="1" max="9999" aria-label="${c.name.replace("&", "&amp;")}, ${a}, up to ${w} kg"></td>`).join("")}</tr>`).join("")}</tbody></table></div></details>`).join("");
+  // Which courier is cheaper, worked out from the fees above for orders that customers often make
+  const compare = () => {
+    const area = $("compare-area").value;
+    const often = [["1 Small jar", [0]], ["1 Large jar", [2]], ["3 Large jars", [2, 2, 2]], ["6 Large jars", [2, 2, 2, 2, 2, 2]]].map(([name, sizes]) => [name, priceOf([[SIZES[2].id, sizes.filter(s => s === 2).length], [SIZES[0].id, sizes.filter(s => !s).length]].filter(([, n]) => n)).weight]);
+    let won = COURIERS.map(() => 0);
+    const body = often.map(([name, grams]) => {
+      const all = COURIERS.map(c => courierFee(grams, area, c)), least = Math.min(...all);
+      all.forEach((f, i) => { if (f === least) won[i]++; });
+      return [`${name}, ${kilos(grams)}`, ...all.map(pesos)];
+    });
+    fillOnce($("compare-table"), body, () => table(["Packed order", ...COURIERS.map(c => c.name)], body));
+    const best = COURIERS[won.indexOf(Math.max(...won))];
+    set($("compare-result"), `${best.name} is cheaper for ${won[COURIERS.indexOf(best)]} of these ${often.length} orders to ${area === "Island" ? "island provinces" : area}.${best === mainCourier() ? " It is the main courier." : ` The main courier is ${mainCourier().name}.`}`);
+  };
+  $("compare-area").append(...AREAS.map(a => new Option(a === "Island" ? "Island provinces" : a, a)));
+  $("compare-area").addEventListener("change", compare);
+  shop.onChange.push(compare);
+
   // A form that is being changed is never overwritten. It fills again after it is saved.
   const forms = {
     products: () => {
@@ -487,6 +640,8 @@ import { store } from "./store.js";
       $("set-last").value = DAYS.last;
       for (let i = 0; i < 7; i++) $(`closed-${i}`).checked = DAYS.closed.includes(i);
       PAYMENTS.forEach(p => { $(`owner-${p.name}`).value = p.owner; });
+      $("set-courier").value = mainCourier().name;
+      COURIERS.forEach(c => AREAS.forEach(a => c.fees[a].forEach((fee, i) => { $(feeId(c, a, i)).value = fee; })));
     }
   };
   const dirty = {};
@@ -535,14 +690,20 @@ import { store } from "./store.js";
   });
   saveForm("shop", "shop-saved", "shop-error", () => {
     const first = number("set-first", 0, 30), last = number("set-last", 0, 60);
-    if (Number.isNaN(first) || Number.isNaN(last)) return [null, "Type 0 to 30 for the earliest day and 0 to 60 for the latest."];
+    if (Number.isNaN(first) || Number.isNaN(last)) return [null, "Type 0 to 30 for the earliest pick-up day and 0 to 60 for the latest."];
     if (last < first) {
       $("set-last").setAttribute("aria-invalid", "true");
       return [null, "The latest day has to be after the earliest."];
     }
     const closed = [0, 1, 2, 3, 4, 5, 6].filter(i => $(`closed-${i}`).checked);
     if (closed.length === 7) return [null, "Keep at least one day open. To stop all orders, turn off “The shop takes orders”."];
+    const fees = Object.fromEntries(COURIERS.map(c => [c.name, Object.fromEntries(AREAS.map(a => [a, WEIGHTS.map((_, i) => number(feeId(c, a, i), 1, 9999))]))]));
+    if (COURIERS.some(c => AREAS.some(a => fees[c.name][a].some(Number.isNaN)))) {
+      $("set-fees").querySelector("[aria-invalid]").closest("details").open = true;
+      return [null, "Type every courier fee as a whole number of pesos, 1 or more."];
+    }
     return [{
+      courier: $("set-courier").value, fees,
       open: $("set-open").checked, notice: $("set-notice").value.trim(), first, last, closed,
       owners: Object.fromEntries(PAYMENTS.map(p => [p.name, $(`owner-${p.name}`).value.trim()]))
     }];
@@ -556,14 +717,18 @@ import { store } from "./store.js";
     <fieldset><legend>${p.name}</legend>${p.sizes.map((s, i) => `
       <label>${s.label} <input id="new-${p.id}-${i}" type="number" inputmode="numeric" min="0" max="99" placeholder="0"></label>`).join("")}
     </fieldset>`).join("");
+  $("new-province").append(new Option("Butuan City, free delivery", ""), ...PROVINCES.map(p => new Option(p, p)));
   let newId = "";
 
   const newItems = () => SIZES.map(s => [s.id, Math.min(99, Math.max(0, Math.round($(`new-${s.id}`).value) || 0))]).filter(([, n]) => n);
   const showNew = () => {
-    const { total, jars: n } = priceOf(newItems());
-    $("new-count-jars").textContent = jars(n);
-    $("new-total").textContent = pesos(total);
-    $("new-place").hidden = $("new-way").value !== "Delivery";
+    const { total, jars: n, weight } = priceOf(newItems());
+    const delivery = $("new-way").value === "Delivery", province = delivery ? $("new-province").value : "";
+    const fee = province && areaOf(province) ? courierFee(weight, areaOf(province)) : 0;
+    $("new-count-jars").textContent = jars(n) + (fee ? `, with ${pesos(fee)} for ${mainCourier().name}` : "");
+    $("new-total").textContent = pesos(total + fee);
+    $("new-place").hidden = $("new-to").hidden = !delivery;
+    $("new-when").hidden = delivery;
   };
   $("new-form").addEventListener("input", showNew);
 
@@ -588,8 +753,9 @@ import { store } from "./store.js";
     const [, month, day, year] = (way && field(way).match(/([a-z]{3})[a-z]* (\d{1,2}), (\d{4})/i)) || [];
     const m = month ? "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(month.toLowerCase()) / 3 + 1 : 0;
     if (m >= 1 && Number.isInteger(m)) $("new-day").value = `${year}-${two(m)}-${two(Number(day))}`;
-    put("new-address", field("Address"));
-    if (found) $("new-outside").checked = /plus delivery fee/i.test(words);
+    const address = field("Address") || "";
+    put("new-address", address);
+    if (found) $("new-province").value = PROVINCES.find(p => address.toLowerCase().endsWith(`, ${p.toLowerCase()}`)) || "";
     const pay = field("Payment") || "";
     put("new-pay", [...$("new-pay").options].find(o => pay.toLowerCase().startsWith(o.value.toLowerCase()))?.value);
     put("new-reference", pay.match(/reference (\S+)/)?.[1]);
@@ -617,7 +783,7 @@ import { store } from "./store.js";
     const wrong = [
       ["new-name", !value("new-name"), "Enter the name."],
       ["new-mobile", !/^(09|\+?639)\d{9}$/.test(value("new-mobile").replace(/[\s()-]/g, "")), "Enter an 11-digit mobile number that starts with 09."],
-      ["new-day", !value("new-day"), "Choose the day."],
+      ["new-day", !delivery && !value("new-day"), "Choose the pick-up day."],
       ["new-address", delivery && !value("new-address"), "Enter the address."],
       [`new-${SIZES[0].id}`, !items.length, "Add at least one jar."],
       ["new-text", newId && list.some(o => o.number === newId), `${newId} is already in your orders.`]
@@ -630,8 +796,8 @@ import { store } from "./store.js";
     const now = new Date();
     const order = {
       number: newId || newNumber(now), placed: now.getTime(), name: value("new-name"), mobile: value("new-mobile"),
-      way: value("new-way"), day: value("new-day"), address: delivery ? value("new-address") : "",
-      outside: delivery && $("new-outside").checked, pay: value("new-pay"), reference: value("new-reference"),
+      way: value("new-way"), day: delivery ? "" : value("new-day"), address: delivery ? value("new-address") : "",
+      outside: delivery && Boolean(value("new-province")), province: value("new-province"), pay: value("new-pay"), reference: value("new-reference"),
       notes: value("new-notes"), items, lines, total, jars: n
     };
     const key = `${order.number}-${Math.random().toString(36).slice(2, 8)}`;
@@ -642,7 +808,7 @@ import { store } from "./store.js";
     $("new-form").reset();
     newId = "";
     $("new-read").textContent = "";
-    Object.assign(filter, { status: "all", find: "" });
+    Object.assign(filter, { status: "all", find: "", where: "all" });
     $("find").value = "";
     showOrders();
     toast(`${order.number} is added.`);

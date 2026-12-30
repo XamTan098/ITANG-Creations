@@ -1,6 +1,7 @@
 // Shared by the shop site, the admin site and the server of both, so that all three
 // always agree on prices, statuses and settings. It must not touch the page itself.
 
+import { useDelivery, weigh } from "./delivery.js";
 import { BUNDLES, DAYS, PAYMENTS, PRODUCTS } from "./products.js";
 
 export const pesos = n => "₱" + n.toLocaleString("en-PH");
@@ -21,8 +22,8 @@ export const large = p => p.sizes.at(-1);
 
 // The five steps of an order, in the words that customers and the team both see
 export const STATUSES = ["new", "confirmed", "preparing", "ready", "done"];
-export const statusName = (status, way) => ({
-  new: "New", confirmed: "Confirmed", preparing: "Preparing", ready: "Ready",
+export const statusName = (status, way, outside) => ({
+  new: "New", confirmed: "Confirmed", preparing: "Preparing", ready: outside ? "Shipped" : "Ready",
   done: way === "Delivery" ? "Delivered" : way === "Pick-up" ? "Picked up" : "Completed", cancelled: "Cancelled"
 })[status];
 
@@ -47,6 +48,7 @@ shop.use = (saved = {}) => {
   DAYS.last = Math.max(DAYS.first, whole(saved.last, 0, 60, starting.days.last));
   DAYS.closed = Array.isArray(saved.closed) ? saved.closed : starting.days.closed;
   PAYMENTS.forEach(p => { p.owner = String(saved.owners?.[p.name] || starting.owners[p.name]); });
+  useDelivery(saved);
   shop.open = saved.open !== false;
   shop.notice = String(saved.notice || "").slice(0, 200);
   shop.onChange.forEach(run => run());
@@ -113,6 +115,7 @@ export const linesOf = have => {
   return lines;
 };
 
+const sizeOf = Object.fromEntries(PRODUCTS.flatMap(p => p.sizes.map((s, i) => [`${p.id}-${i}`, s])));
 // Prices any list of jars, such as [["peanut-butter-0", 2]], the same way as the order page
 export const priceOf = items => {
   const have = Object.fromEntries(CHOICES.map(c => [c.id, 0]));
@@ -120,6 +123,7 @@ export const priceOf = items => {
   return {
     lines: linesOf(have).map(({ n, name, price, contents }) => ({ n, name, price, contents })),
     total: costOf(have),
+    weight: weigh(items, id => sizeOf[id]),
     jars: Object.values(have).reduce((sum, n) => sum + n, 0)
   };
 };

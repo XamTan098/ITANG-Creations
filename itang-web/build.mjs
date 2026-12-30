@@ -8,7 +8,7 @@ for (const site of process.argv[2] ? [process.argv[2]] : ["shop", "admin"]) {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   add(`./${site}/pages/`, "./");
-  for (const file of ["products.js", "common.js", "styles.css"]) add(`./shared/${file}`, file);
+  for (const file of ["products.js", "delivery.js", "common.js", "styles.css"]) add(`./shared/${file}`, file);
   if (site === "shop") add("./shared/images/", "images/");
   else add("./shared/images/logo.png", "images/logo.png");
 }

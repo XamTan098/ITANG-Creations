@@ -166,8 +166,9 @@ export const BUNDLES = {
   trio: { name: "Large Trio", off: 100 }
 };
 
-// The days a customer can choose for delivery or pick-up, counted from today.
-// closed lists the days of the week without orders: 0 is Sunday, 6 is Saturday.
+// The days a customer can choose for pick-up, counted from today. Deliveries have no day to
+// choose, see delivery.js. closed lists the days of the week without pick-ups and deliveries:
+// 0 is Sunday, 6 is Saturday.
 export const DAYS = { first: 1, last: 14, closed: [] };
 
 // Orders are texted to the first number. The second one is the backup.
@@ -197,6 +198,6 @@ export const BARANGAYS = [
 // app, such as "images/gcash-qr.png". While one is empty, the page leaves it out.
 // digits says that the reference numbers of the app have no letters.
 export const PAYMENTS = [
-  { name: "GCash", type: "E-wallet", number: "09686743634", digits: true, owner: "", qr: "" },
-  { name: "Maya", type: "E-wallet", number: "09270276021", digits: false, owner: "", qr: "" }
+  { name: "GCash", type: "E-wallet", number: "09686743634", digits: true, owner: "ITANG's", qr: "images/gcash-qr.png" },
+  { name: "Maya", type: "E-wallet", number: "09270276021", digits: false, owner: "ITANG's Creation", qr: "images/maya-qr.png" }
 ];

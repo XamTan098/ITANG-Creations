@@ -245,7 +245,8 @@ a.link { display: inline-flex; align-items: center; }
 .undo-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; font-weight: 600; }
 .order-steps .undo-note { background: var(--hover); border-radius: 10px; padding: 4px 16px; margin-top: 12px; max-width: none; }
 [aria-invalid] { border-color: var(--red) !important; }
-.summary { position: sticky; top: 92px; background: var(--yellow); color: #34130c; border-radius: 14px; padding: 22px 24px 12px; display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 108px); overflow-y: auto; }
+/* --stick is set in order.js: a summary taller than the window sticks by its bottom, so nothing in it is covered */
+.summary { position: sticky; top: var(--stick, 92px); background: var(--yellow); color: #34130c; border-radius: 14px; padding: 22px 24px 12px; display: flex; flex-direction: column; gap: 12px; }
 .summary li > .link { flex-basis: 100%; text-align: left; padding-left: 2.6em; margin-block: -6px -8px; font-size: 16px; }
 .summary > * { flex: none; }
 .summary #summary-list:empty { display: none; }
@@ -263,22 +264,25 @@ a.link { display: inline-flex; align-items: center; }
 #summary-list b, #receipt-list b { flex: none; min-width: 2.6em; }
 .total { display: flex; justify-content: space-between; gap: 12px; max-width: none; font-weight: 700; font-size: 20px; }
 #fee-note { font-size: 15px; }
+.fees { display: grid; gap: 4px; }
+.fees p { display: flex; justify-content: space-between; gap: 12px; max-width: none; margin: 0; }
+.fees p > :last-child { font-weight: 700; }
+.when { margin-top: 18px; padding: 12px 16px; border-radius: 10px; background: var(--hover); font-weight: 600; max-width: none; }
 /* The steps of the order page */
 .step { scroll-margin-top: 36px; }
 .step > h2 { position: relative; padding-left: 50px; }
 .step > h2 .step-number { position: absolute; left: 0; top: -2px; }
 .step-number, .mark { flex: none; display: inline-grid; place-content: center; width: 38px; height: 38px; border-radius: 50%; background: var(--yellow); color: #34130c; font: 700 19px/1 Figtree, system-ui, sans-serif; }
 .done-mark { white-space: nowrap; margin-left: 6px; font: 700 16px/1 Figtree, system-ui, sans-serif; color: var(--green); }
-#checklist { gap: 0; border-block: 2px solid #34130c; padding-block: 6px; }
+#checklist { grid-auto-flow: column; grid-template: repeat(3, auto) / auto auto; justify-content: space-between; gap: 0 12px; border-block: 2px solid #34130c; padding-block: 6px; }
 #checklist button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
 #checklist button:hover { text-decoration: underline; text-underline-offset: 3px; }
-#checklist .later { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 16px; }
+#checklist .later { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 16px; }
 #checklist .mark { width: 24px; height: 24px; font-size: 14px; background: none; border: 2px solid #34130c; }
 #checklist .ready .mark { background: #34130c; color: #fff; }
 .hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* The button is pale until every step is done. Pressing it early shows what is missing. */
 .finalize { min-height: 56px; font-size: 19px; }
-.summary .finalize { position: sticky; bottom: 0; box-shadow: 0 0 0 14px var(--yellow); }
 form:not(.ready) .finalize { background: #fde7b8; color: #34130c; outline: 2px solid #34130c; outline-offset: -2px; }
 form:not(.ready) .finalize:focus-visible { outline: 3px solid #34130c; outline-offset: 3px; }
 form:not(.ready) .finalize:hover { background: #fff; }
@@ -290,6 +294,9 @@ form:not(.ready) .finalize:hover { background: #fff; }
 .bottom-bar p { display: grid; }
 .bottom-bar b { font-size: 18px; }
 .bottom-bar .button { flex: none; min-height: 50px; padding: 0 20px; }
+/* The bar slides in with everything on it once the first jar is added */
+#shop-bar { animation: rise .45s cubic-bezier(.2, .8, .2, 1); }
+@keyframes rise { from { transform: translateY(100%); } }
 #shop-status { font-weight: 600; }
 #shop-status:empty { display: none; }
 /* Room below the page for the bar, also when the keyboard moves the cursor */
@@ -351,7 +358,7 @@ dialog::backdrop { background: rgba(33, 12, 7, .7); }
 #pay-account > p { flex-basis: 100%; }
 #pay-account dl { flex: 1 1 200px; grid-template-columns: minmax(0, 1fr); gap: 0; }
 #pay-account dd { font-size: 20px; margin-bottom: 6px; }
-#pay-qr { flex: none; width: 190px; height: 190px; object-fit: contain; background: #fff; border-radius: 10px; }
+#pay-qr { flex: none; width: 240px; height: 240px; object-fit: contain; background: #fff; border-radius: 10px; }
 summary { cursor: pointer; font-weight: 600; min-height: 44px; align-content: center; }
 #order-text { font-size: 16px; }
 #send-tools textarea { width: 100%; }
@@ -393,7 +400,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; align-content: ce
 #admin .note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; background: var(--hover); border-radius: 10px; padding: 4px 16px; margin-bottom: 22px; max-width: none; }
 #admin-late { font-weight: 600; margin-bottom: 18px; }
 .page-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; }
-.two { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 0 clamp(28px, 5vw, 64px); align-items: start; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 clamp(28px, 5vw, 64px); align-items: start; }
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 22px; }
 .tile { display: grid; align-content: start; gap: 2px; padding: 14px 18px; border: 0; border-radius: 10px; background: var(--field); color: var(--on-field); font: inherit; line-height: 1.35; text-align: left; }
@@ -415,6 +422,17 @@ button.tile:hover { background: var(--yellow); }
 .short-list button:hover, .row-open:hover { background: var(--hover); }
 .short-list span + span:last-child, .short-list .money { margin-left: auto; }
 .short-list .none { padding: 12px 0; }
+.short-list .day { display: grid; text-align: right; }
+.short-list .day small { font-size: 15px; font-weight: 600; }
+.short-list .late .day { font-weight: 700; }
+.days-row > div { flex: 1 1 150px; }
+.row-parts .actions > div { flex: 1 1 150px; }
+#set-fees details { margin-top: 12px; }
+#set-fees summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; text-decoration: underline; }
+.wide-table { overflow-x: auto; }
+#admin .wide-table table { min-width: 440px; }
+#admin .wide-table input { margin: 0; min-height: 44px; text-align: right; }
+#compare-result { font-weight: 600; margin-top: 10px; }
 
 .chip { flex: none; display: inline-block; min-width: 98px; padding: 3px 10px; border-radius: 8px; font-size: 15px; font-weight: 700; text-align: center; background: var(--field); color: var(--on-field); }
 .chip.is-new { background: var(--yellow); color: #34130c; }
@@ -534,7 +552,7 @@ footer.band { background: var(--cocoa); color: var(--on-cocoa); padding-block: 2
 /* One column, with the bar below: narrow screens and phones held sideways */
 @media (max-width: 900px), (max-height: 500px) {
   #order-form, .final-body { grid-template-columns: minmax(0, 1fr); }
-  .summary { position: static; max-height: none; }
+  .summary { position: static; }
   .receipt { order: 0; }
   .order-bar { display: flex; }
   .order-bar .finalize { font-size: 17px; }
@@ -575,5 +593,5 @@ footer.band { background: var(--cocoa); color: var(--on-cocoa); padding-block: 2
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  *, *::before, *::after { transition: none !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }

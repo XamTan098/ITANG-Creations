@@ -97,7 +97,7 @@
     <h2>How to order</h2>
     <ol>
       <li><span class="step-number" aria-hidden="true">1</span><h3>Choose your jars</h3><p>Pick a product and a size, or one of the bundles.</p></li>
-      <li><span class="step-number" aria-hidden="true">2</span><h3>Tell us where and when</h3><p>Free delivery within Butuan City, or pick up in Doongan.</p></li>
+      <li><span class="step-number" aria-hidden="true">2</span><h3>Tell us where to bring it</h3><p>Free delivery within Butuan City, by <bdi data-courier></bdi> to other places, or pick up in Doongan.</p></li>
       <li><span class="step-number" aria-hidden="true">3</span><h3>Choose how to pay</h3><p>GCash, Maya or cash. We text you to confirm your order.</p></li>
     </ol>
   </section>
@@ -106,7 +106,7 @@
     <div>
       <h2>Find us in Butuan City</h2>
       <p class="address">📍 Doongan, Butuan City</p>
-      <p>Pick up your order here, or have it delivered. Delivery is free within Butuan City.</p>
+      <p>Pick up your order here, or have it delivered. Delivery is free within Butuan City and arrives today or tomorrow, while stock lasts. We ship to the rest of the Philippines with <bdi data-courier></bdi>.</p>
     </div>
     <div>
       <h3>Call or text us</h3>
@@ -149,19 +149,21 @@
           <h3 id="area-title">Where do we deliver?</h3>
           <p class="error" id="area-error" role="alert"></p>
           <div class="ways" role="radiogroup" aria-labelledby="area-title" aria-describedby="area-error">
-            <label><input type="radio" name="area" id="area-butuan" value="Butuan City"><span><b>Butuan City</b> Free delivery</span></label>
-            <label><input type="radio" name="area" id="area-outside" value="Outside"><span><b>Outside Butuan City</b> You pay the delivery fee</span></label>
+            <label><input type="radio" name="area" id="area-butuan" value="Butuan City"><span><b>Butuan City</b> Free, today or tomorrow while stock lasts</span></label>
+            <label><input type="radio" name="area" id="area-outside" value="Outside"><span><b>Outside Butuan City</b> By <bdi data-courier></bdi>, you pay the fee</span></label>
           </div>
           <div class="fields" id="address-fields" hidden>
+            <div class="far"><label for="province">Province</label><select id="province" aria-describedby="province-fee province-error"></select><p class="hint" id="province-fee" role="status"></p><p class="error" id="province-error"></p></div>
+            <div class="far"><label for="city">City or town</label><input id="city" autocomplete="address-level2" maxlength="60" aria-describedby="city-error"><p class="error" id="city-error"></p></div>
             <div class="wide"><label for="street">House number and street</label><input id="street" autocomplete="address-line1" maxlength="80" aria-describedby="street-error"><p class="error" id="street-error"></p></div>
             <div class="in-butuan"><label for="barangay">Barangay</label><select id="barangay" aria-describedby="barangay-error"></select><p class="error" id="barangay-error"></p></div>
             <div class="far"><label for="far-barangay">Barangay</label><input id="far-barangay" autocomplete="address-line2" maxlength="60" aria-describedby="far-barangay-error"><p class="error" id="far-barangay-error"></p></div>
-            <div class="far"><label for="city">City or town, and province</label><input id="city" autocomplete="address-level2" maxlength="60" aria-describedby="city-error"><p class="error" id="city-error"></p></div>
           </div>
+          <p class="when" id="when-note" role="status" hidden></p>
         </div>
 
         <div class="fields" id="day-field" hidden>
-          <div class="wide"><label for="day" id="day-label"></label><select id="day" aria-describedby="day-rule day-error"></select><p class="hint" id="day-rule"></p><p class="error" id="day-error"></p></div>
+          <div class="wide"><label for="day">Pick-up day</label><select id="day" aria-describedby="day-rule day-error"></select><p class="hint" id="day-rule"></p><p class="error" id="day-error"></p></div>
         </div>
       </section>
 
@@ -191,6 +193,7 @@
       </div>
       <ul id="summary-list"></ul>
       <div id="free-jars"></div>
+      <div class="fees" id="summary-fees" hidden></div>
       <p class="total" id="summary-total" aria-live="polite"></p>
       <p class="undo-note" hidden><span></span> <button type="button" class="link">Undo</button></p>
       <p id="fee-note" hidden></p>
@@ -222,7 +225,7 @@
           <div id="pay-account">
             <p id="pay-copy">Copy the number, then send the amount to it in your <span class="app"></span> app.</p>
             <p class="for-computer" id="pay-scan">Scan this QR code with your <span class="app"></span> app, or send the amount to the number.</p>
-            <img id="pay-qr" alt="" width="190" height="190" hidden>
+            <img id="pay-qr" alt="" width="240" height="240" hidden>
             <dl>
               <dt>Amount</dt><dd id="pay-amount"></dd>
               <dt>Number</dt><dd><span id="pay-number"></span> <button type="button" class="link" id="copy-number">Copy</button></dd>
@@ -283,7 +286,7 @@
         <p>📍 Doongan, Butuan City</p>
         <dl id="receipt-order"></dl>
         <ul id="receipt-list"></ul>
-        <div><p class="total" id="receipt-total"></p><p id="receipt-fee"></p></div>
+        <div><div class="fees" id="receipt-fees" hidden></div><p class="total" id="receipt-total"></p><p id="receipt-fee"></p></div>
         <dl id="receipt-details"></dl>
         <p class="receipt-note">This receipt lists your order. It is not proof of payment.</p>
       </section>

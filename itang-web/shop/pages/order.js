@@ -3,6 +3,7 @@
 // script.js uses pesos(), small(), large(), stepper(), addToOrder(), addBundle() and showShop().
 // Prices come from common.js, and orders are sent with store.js.
 import { bundlesOf, CHOICES, costOf, dayText, linesOf, newNumber, pesos, priceOf, shop, smallId } from "./common.js";
+import { areaOf, courierFee, expectIn, kilos, mainCourier, PROVINCES, whenText } from "./delivery.js";
 import { BARANGAYS, BUNDLES, DAYS, PAYMENTS, PRODUCTS, TEXT_NUMBERS } from "./products.js";
 import { store } from "./store.js";
 
@@ -73,28 +74,40 @@ export let addToOrder, addBundle, showShop;
   const way = () => radio("way");
   const account = () => PAYMENTS.find(p => p.name === radio("pay"));
 
-  // Delivery is free in Butuan City. Anywhere else the customer pays for it.
+  // Delivery is free in Butuan City. Anywhere else a courier brings it, and the customer
+  // pays the fee of the courier together with the jars.
   const outside = () => way() === "Delivery" && radio("area") === "Outside";
+  const weight = () => priceOf(chosen().map(c => [c.stock, count(c)])).weight;
+  const fee = () => outside() ? courierFee(weight(), areaOf($("province").value)) : 0;
+  const due = () => cost() + fee();
   const feeNote = () => way() !== "Delivery" || !radio("area") ? ""
-    : outside() ? "You pay the delivery fee outside Butuan City. It is not in this total yet."
-    : "Delivery is free within Butuan City.";
+    : !outside() ? "Delivery is free within Butuan City."
+    : fee() ? "" : "Choose your province to see the delivery fee.";
+  // Within the city: today or tomorrow. If one of them is a closed day, the next open day.
+  const cityDays = () => whenText(expectIn(dateIn(0)), dateIn(0));
+  const whenNote = () => !radio("area") ? "" : outside()
+    ? `We ship with ${mainCourier().name}. After we confirm your order, we text you the date to expect it.`
+    : `Expect it ${cityDays()}, while stock lasts. If it takes longer, we text you the new day.`;
 
   // What happens after the form: the number of the order, whether it was sent (placed here,
   // or texted), whether the customer pays later, and whether the order changed after it was sent
   let after = {};
 
   // With an e-wallet the customer pays first and sends the reference number with the
-  // order. With cash, or while the delivery fee is not known yet, the order comes first.
-  const payFirst = () => !radio("pay") || Boolean(account() && !outside());
+  // order. With cash the order comes first.
+  const payFirst = () => !radio("pay") || Boolean(account());
   const reference = () => $("reference").value.replace(/\s/g, "");
   const referenceOk = () => account()?.digits ? /^\d{6,}$/.test(reference()) : /^(?=.*\d)[a-z\d]{6,}$/i.test(reference());
   const paid = () => Boolean(account()) && referenceOk();
 
-  // "3 jars" on the left, the price on the right
-  const fillTotal = line => {
-    const price = document.createElement("span");
-    price.textContent = pesos(cost());
-    line.replaceChildren(jars(total()), price);
+  // "3 jars" on the left, the price on the right. With a delivery fee, the jars and the
+  // fee are above the total.
+  const fillTotal = (line, fees) => {
+    const row = (name, price) => make("p", make("span", name), make("span", pesos(price)));
+    line.replaceChildren(make("span", fee() ? "Total" : jars(total())), make("span", pesos(due())));
+    fees.hidden = !fee();
+    fees.replaceChildren(...(fee() ? [row(jars(total()), cost()),
+      row(`${mainCourier().name} to ${$("province").value}, ${kilos(weight())}`, fee())] : []));
   };
 
   const make = (tag, ...inside) => {
@@ -158,7 +171,7 @@ export let addToOrder, addBundle, showShop;
   // The steps of the form, and the places where their errors show
   const steps = [
     { id: "jars", name: "Jars", places: ["order-list"] },
-    { id: "way", name: "Delivery or pick-up", places: ["way", "area", "street", "barangay", "far-barangay", "city", "day"] },
+    { id: "way", name: "Delivery or pick-up", places: ["way", "area", "province", "city", "far-barangay", "street", "barangay", "day"] },
     { id: "pay", name: "Payment choice", places: ["pay"] },
     { id: "details", name: "Your details", places: ["customer", "mobile"] }
   ];
@@ -204,7 +217,7 @@ export let addToOrder, addBundle, showShop;
     });
     const done = steps.length - left.length + lastSteps.filter(s => s.done).length;
     form.classList.toggle("ready", !left.length);
-    $("bar-total").textContent = total() ? `${jars(total())}, ${pesos(cost())}` : "No jars yet";
+    $("bar-total").textContent = total() ? `${jars(total())}, ${pesos(due())}` : "No jars yet";
     $("bar-steps").textContent = `${done} of ${steps.length + 2} steps done`;
     $("finalize-status").textContent = "";
     // Safari drops a press when the text under the finger is replaced, so replace it only if it differs
@@ -217,8 +230,11 @@ export let addToOrder, addBundle, showShop;
     const n = total();
     if (!n) picking = true;
     fillList($("summary-list"), true);
-    if (n) fillTotal($("summary-total"));
-    else $("summary-total").textContent = "No jars yet.";
+    if (n) fillTotal($("summary-total"), $("summary-fees"));
+    else {
+      $("summary-total").textContent = "No jars yet.";
+      $("summary-fees").hidden = true;
+    }
     form.querySelectorAll(".undo-note").forEach(note => {
       note.hidden = !undo;
       note.firstElementChild.textContent = undo?.text || "";
@@ -232,15 +248,17 @@ export let addToOrder, addBundle, showShop;
     $("clear-order").hidden = !n;
     $("order-count").textContent = n || "";
     $("shop-bar").hidden = !n;
-    $("shop-total").textContent = `${jars(n)}, ${pesos(cost())}`;
+    $("shop-total").textContent = `${jars(n)}, ${pesos(due())}`;
     const { off } = bundlesOf(amounts());
-    $("bundle-note").textContent = off
+    const free = freeJars();
+    $("bundle-note").textContent = free.length
+      ? `Your Merienda bundle comes with ${free.map(f => `${f.n} free Small ${f.n === 1 ? "jar" : "jars"} of ${f.p.name.toLowerCase()}`).join(" and ")}. Add ${free.length === 1 && free[0].n === 1 ? "it" : "them"} in the order summary, if you like.`
+      : off
       ? `Your Merienda bundles save you ${pesos(off)}. It is already taken off your total.`
       : `Merienda bundles: buy 2 Large jars of one product and get 1 Small jar of it free, or order 1 Large jar of every product and save ${pesos(BUNDLES.trio.off)}.`;
-    const free = freeJars();
     const freeNow = free.map(f => f.p.id + f.n).join();
     if ($("free-jars").shown !== freeNow) $("free-jars").replaceChildren(...free.map(({ p, n }) => {
-      const button = make("button", `Add ${n} free ${n === 1 ? "jar" : "jars"}: ${p.name}, small`);
+      const button = make("button", `Complete your Merienda bundle: add ${n} free Small ${n === 1 ? "jar" : "jars"} of ${p.name.toLowerCase()}`);
       button.type = "button";
       button.addEventListener("click", () => {
         $(smallId(p)).value = count({ id: smallId(p) }) + n;
@@ -258,8 +276,12 @@ export let addToOrder, addBundle, showShop;
     $("delivery-fields").hidden = way() !== "Delivery";
     $("address-fields").hidden = !radio("area");
     $("address-fields").classList.toggle("outside", outside());
-    $("day-field").hidden = !way();
-    $("day-label").textContent = way() === "Pick-up" ? "Pick-up day" : "Delivery day";
+    $("day-field").hidden = way() !== "Pick-up";
+    const when = whenNote();
+    if ($("when-note").textContent !== when) $("when-note").textContent = when;
+    $("when-note").hidden = !when;
+    $("province-fee").textContent = fee() ? `Delivery fee: ${pesos(fee())} for about ${kilos(weight())}, added to your total.`
+      : $("province").value ? "Add a jar to see the delivery fee." : "The delivery fee depends on the province and the weight.";
 
     // An order that travels outside Butuan City is paid before it leaves, so no cash there
     const cash = $("pay-cash-choice");
@@ -350,13 +372,14 @@ export let addToOrder, addBundle, showShop;
     if (way() === "Delivery") {
       if (!radio("area")) list.push(["area", "area-butuan", "Choose where we deliver."]);
       else {
-        if (empty("street")) list.push(["street", "street", "Enter the house number and street."]);
-        if (!outside() && empty("barangay")) list.push(["barangay", "barangay", "Choose the barangay."]);
+        if (outside() && empty("province")) list.push(["province", "province", "Choose the province."]);
+        if (outside() && empty("city")) list.push(["city", "city", "Enter the city or town."]);
         if (outside() && empty("far-barangay")) list.push(["far-barangay", "far-barangay", "Enter the barangay."]);
-        if (outside() && empty("city")) list.push(["city", "city", "Enter the city or town, and the province."]);
+        if (!outside() && empty("barangay")) list.push(["barangay", "barangay", "Choose the barangay."]);
+        if (empty("street")) list.push(["street", "street", "Enter the house number and street."]);
       }
     }
-    if (way() && (empty("day") || $("day").value < dateIn(DAYS.first))) list.push(["day", "day", "Choose a day from the list."]);
+    if (way() === "Pick-up" && (empty("day") || $("day").value < dateIn(DAYS.first))) list.push(["day", "day", "Choose a day from the list."]);
     if (!radio("pay")) list.push(["pay", "pay-" + online[0].toLowerCase(), "Choose how you will pay."]);
     if (empty("customer")) list.push(["customer", "customer", "Enter your name."]);
     if (!/^(09|\+?639)\d{9}$/.test($("mobile").value.replace(/[\s()-]/g, "")))
@@ -413,8 +436,14 @@ export let addToOrder, addBundle, showShop;
   // The orders this customer placed, and what the team set for each one
 
 
-  const address = () => (outside() ? ["street", "far-barangay", "city"] : ["street", "barangay"])
+  const address = () => (outside() ? ["street", "far-barangay", "city", "province"] : ["street", "barangay"])
     .map(id => $(id).value.trim()).concat(outside() ? [] : "Butuan City").join(", ");
+
+  // The days in words that stay true when the receipt is read later: "Wed, Dec 30 or Thu, Dec 31"
+  const cityDates = () => {
+    const { from, to } = expectIn(isoOf(new Date(after.first || Date.now())));
+    return [...new Set([from, to])].map(day => dayText(day).replace(/, \d{4}$/, "")).join(" or ");
+  };
 
   // [name, value] pairs for the receipt and the text
   const details = short => {
@@ -424,7 +453,9 @@ export let addToOrder, addBundle, showShop;
     return [
       ["Name", value("customer")],
       ["Mobile", value("mobile")],
-      [way(), dayText(value("day"), !short)],
+      [way(), way() === "Pick-up" ? dayText(value("day"), !short)
+        : outside() ? `By ${mainCourier().name}. We text you the date to expect it`
+        : `Within Butuan City, ${cityDates()}, while stock lasts`],
       way() === "Delivery"
         ? ["Address", address()]
         : ["Pick up at", "Doongan, Butuan City"],
@@ -437,7 +468,8 @@ export let addToOrder, addBundle, showShop;
   const orderText = () => [
     `ITANG order ${after.number}${after.changed ? " (changed)" : ""}`,
     ...orderLines().flatMap(l => [`${l.n} x ${l.name}: ${pesos(l.price)}`, ...l.contents.map(c => `- ${c}`)]),
-    `Total: ${pesos(cost())} for ${jars(total())}${outside() ? ", plus delivery fee" : ""}`,
+    ...(fee() ? [`Delivery fee to ${$("province").value}: ${pesos(fee())}`] : []),
+    `Total: ${pesos(due())} for ${jars(total())}${fee() ? " with delivery" : ""}`,
     ...details(true).map(([name, text]) => `${name}: ${text}`)
   ].join("\n").replaceAll("₱", "P");
 
@@ -456,7 +488,7 @@ export let addToOrder, addBundle, showShop;
 
     $("final-title").textContent = after.placed && after.sent ? "Order placed" : after.sent ? "Order sent" : "Almost done: send us your order";
     $("final-lead").textContent = after.sent
-      ? `Thank you, ${$("customer").value.trim()}! ${after.placed ? "We have your order. " : ""}We will text ${$("mobile").value.trim()} to confirm your order. Take a screenshot of the receipt to keep it. ${after.placed ? "To cancel it, text us the order number." : ""}`.trim()
+      ? `Thank you, ${$("customer").value.trim()}! ${after.placed ? "We have your order. " : ""}We will text ${$("mobile").value.trim()} to confirm your order.${way() !== "Delivery" ? "" : outside() ? ` That text also says when ${mainCourier().name} should bring it.` : ` Expect it ${cityDays()}, while stock lasts.`} Take a screenshot of the receipt to keep it. ${after.placed ? "To cancel it, text us the order number." : ""}`.trim()
         + (first && !paid() ? " You still need to pay." : "")
       : after.changed ? "You changed your order after sending it, so please send it to us again."
       : "We do not have your order yet. Finish steps 5 and 6.";
@@ -467,13 +499,12 @@ export let addToOrder, addBundle, showShop;
     $("step-pay").querySelector(".done-mark").hidden = !(paid() && (!after.sent || after.told));
     $("step-text").querySelector(".done-mark").hidden = !after.sent;
 
-    // Paying. Orders with a delivery fee wait for our text with the full amount.
-    $("pay-title").textContent = app ? `Pay with ${app.name}` : `Pay ${pesos(cost())} in cash`;
+    // Paying. The amount has the delivery fee in it.
+    $("pay-title").textContent = app ? `Pay with ${app.name}` : `Pay ${pesos(due())} in cash`;
     // A paid and sent order needs no more instructions
     const finished = Boolean(after.sent && after.told);
     $("pay-text").textContent = finished ? `Reference number ${reference()}. We will check it.` : app
-      ? (!first ? "Wait for our text with the delivery fee before you pay. Then text us the reference number."
-        : after.sent && !after.placed ? `After you pay, text us the reference number and your order number, ${after.number}.` : "")
+      ? (after.sent && !after.placed ? `After you pay, text us the reference number and your order number, ${after.number}.` : "")
       : way() === "Delivery" ? "Pay our rider when your order arrives. Please prepare the exact amount."
       : `Pay when you pick up your order at 📍 Doongan, Butuan City. Show order number ${after.number}.`;
     $("pay-text").hidden = !$("pay-text").textContent;
@@ -482,7 +513,7 @@ export let addToOrder, addBundle, showShop;
     $("send-reference").hidden = !(after.sent && after.placed);
     if (app) {
       final.querySelectorAll(".app").forEach(e => { e.textContent = app.name; });
-      $("pay-amount").textContent = pesos(cost()) + (outside() ? " + delivery fee" : "");
+      $("pay-amount").textContent = pesos(due()) + (fee() ? ", with the delivery fee" : "");
       $("pay-number").textContent = app.number;
       // The account name and the QR code show once the business has added them
       $("pay-owner").textContent = app.owner;
@@ -533,7 +564,7 @@ export let addToOrder, addBundle, showShop;
       ["Date", new Date(after.time).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" })]
     ]);
     fillList($("receipt-list"));
-    fillTotal($("receipt-total"));
+    fillTotal($("receipt-total"), $("receipt-fees"));
     $("receipt-fee").textContent = feeNote();
     fillDetails($("receipt-details"), details());
   };
@@ -601,11 +632,12 @@ export let addToOrder, addBundle, showShop;
     // Letters at the end, because two customers can get the same number
     after.key ||= `${after.number}-${Math.random().toString(36).slice(2, 8)}`;
     const items = chosen().map(c => [c.stock, count(c)]);
-    const { lines, total: price, jars: n } = priceOf(items);
+    const { lines, total: price, jars: n, weight: grams } = priceOf(items);
     const order = {
       number: after.number, placed: after.first ||= now, changed: after.placed ? now : 0,
-      name: value("customer"), mobile: value("mobile"), way: way(), day: value("day"),
+      name: value("customer"), mobile: value("mobile"), way: way(), day: way() === "Pick-up" ? value("day") : "",
       outside: outside(), address: way() === "Delivery" ? address() : "",
+      ...(outside() ? { province: value("province"), courier: mainCourier().name, weight: grams, fee: fee() } : {}),
       pay: radio("pay"), reference: paid() ? reference() : "", notes: value("notes"),
       items, lines, total: price, jars: n
     };
@@ -733,20 +765,25 @@ export let addToOrder, addBundle, showShop;
   };
   addEventListener("hashchange", route);
 
+  // The summary stays in view. When it is taller than the window, its bottom with the button stays in view.
+  const summary = form.querySelector(".summary");
+  const stick = () => summary.style.setProperty("--stick", `${Math.min(92, innerHeight - summary.offsetHeight - 16)}px`);
+  new ResizeObserver(stick).observe(summary);
+  addEventListener("resize", stick);
+
   // The bar on small screens steps aside once the button of the summary is reached
   new IntersectionObserver(([entry]) => form.classList.toggle("summary-seen", entry.isIntersecting), { root: document, rootMargin: "99999px 0px 0px" })
     .observe(form.querySelector(".summary .finalize"));
 
-  // The lists of barangays and days. Each day has the form 2026-12-30 as its value.
+  // The lists of provinces, barangays and pick-up days. Each day has the form 2026-12-30 as its value.
   const dateAfter = days => {
     const d = new Date();
     d.setDate(d.getDate() + days);
     return d;
   };
-  const dateIn = days => {
-    const d = dateAfter(days);
-    return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, "0")).join("-");
-  };
+  const isoOf = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, "0")).join("-");
+  const dateIn = days => isoOf(dateAfter(days));
+  $("province").append(new Option("Choose a province", ""), ...PROVINCES.map(p => new Option(p, p)));
   $("barangay").append(new Option("Choose a barangay", ""), ...BARANGAYS.map(b => new Option(b, b)));
   const fillDays = () => {
     const days = [];
@@ -762,7 +799,7 @@ export let addToOrder, addBundle, showShop;
   };
   fillDays();
 
-  // What the team sets on the admin page: prices, stock, days, and whether the shop is open
+  // What the team sets on the admin page: prices, stock, courier fees, days, and whether the shop is open
   showShop = () => {
     PRODUCTS.forEach(p => p.sizes.forEach((s, i) => {
       const id = `${p.id}-${i}`;
@@ -778,13 +815,14 @@ export let addToOrder, addBundle, showShop;
     $("shop-notice").hidden = shop.open && !shop.notice;
     $("shop-notice").textContent = `${shop.open ? "" : "We are not taking orders right now. "}${shop.notice}`;
     fillDays();
+    document.querySelectorAll("[data-courier]").forEach(e => { e.textContent = mainCourier().name; });
     update();
   };
   shop.onChange.push(() => showShop());
 
   // The order is kept on this device, so a refresh or a trip to the e-wallet app loses
   // nothing. After three days only the jars come back, not the name and address.
-  const TYPED = ["street", "barangay", "far-barangay", "city", "day", "customer", "mobile", "notes", "reference"];
+  const TYPED = ["street", "barangay", "far-barangay", "city", "day", "customer", "mobile", "notes", "reference", "province"];
   const state = () => ({
     jars: amounts(),
     radios: ["way", "area", "pay"].map(radio),
@@ -800,7 +838,7 @@ export let addToOrder, addBundle, showShop;
     if (old?.jars) choices.forEach(c => { $(c.id).value = Math.min(99, Math.max(0, Math.round(old.jars[c.id]) || 0)); });
     if (old && Date.now() - old.time < 3 * 24 * 3600 * 1000) {
       ["way", "area", "pay"].forEach((name, i) => form.querySelectorAll(`[name=${name}]`).forEach(r => { r.checked = r.value === old.radios[i]; }));
-      TYPED.forEach((id, i) => { $(id).value = old.typed[i]; });
+      TYPED.forEach((id, i) => { $(id).value = old.typed[i] ?? ""; });
       after = old.after || {};
     }
     restored = true;

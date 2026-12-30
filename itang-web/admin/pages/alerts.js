@@ -48,7 +48,7 @@ export const alerts = (() => {
     const n = unseen.length;
     document.title = !open ? "ITANG admin" : n ? `New order (${n}) | ITANG admin` : waiting ? `(${waiting}) ITANG admin` : "ITANG admin";
     $("new-alert").hidden = !n;
-    const text = n === 1 ? `New order from ${unseen[0].name}, ${pesos(unseen[0].total)}.` : `${n} new orders.`;
+    const text = n === 1 ? `New order from ${unseen[0].name}, ${pesos(unseen[0].total + unseen[0].fee)}.` : `${n} new orders.`;
     if (n && $("new-alert").firstElementChild.textContent !== text) {
       $("new-alert").firstElementChild.textContent = text;
       $("see-new").textContent = n === 1 ? "See the order" : "See them";
@@ -111,7 +111,7 @@ export const alerts = (() => {
       if (!fresh.length) return;
       if (soundOn) ring();
       if (allowed() && !(document.visibilityState === "visible" && document.hasFocus()))
-        fresh.slice(0, 3).forEach(o => pop("New order", `${o.name}, ${o.jars} ${o.jars === 1 ? "jar" : "jars"}, ${pesos(o.total)}. ${o.way} on ${dayText(o.day)}.`, see, o.key));
+        fresh.slice(0, 3).forEach(o => pop("New order", `${o.name}, ${o.jars} ${o.jars === 1 ? "jar" : "jars"}, ${pesos(o.total + o.fee)}. ${o.outside ? `Delivery to ${o.province || "outside the city"}` : o.way === "Delivery" ? "Delivery in Butuan City" : `Pick-up on ${dayText(o.day)}`}.`, see, o.key));
     },
     stop: () => {
       // Nobody hears of new orders while signed out, so the tab says it
