@@ -1,1 +1,13 @@
-{}
+{
+  "stock": {
+    "peanut-butter-0": 99,
+    "peanut-butter-1": 99,
+    "peanut-butter-2": 99,
+    "tablea-discs-0": 99,
+    "tablea-discs-1": 99,
+    "tablea-discs-2": 99,
+    "tablea-powder-0": 99,
+    "tablea-powder-1": 99,
+    "tablea-powder-2": 99
+  }
+}
