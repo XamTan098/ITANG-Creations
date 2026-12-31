@@ -163,7 +163,7 @@ import { BUNDLES, COMMENTS, PRODUCTS } from "./products.js";
       else a.setAttribute("aria-current", "page");
     }
   };
-  addEventListener("hashchange", mark);
+  ["hashchange", "load"].forEach(when => addEventListener(when, mark));
   mark();
 
   // The bar gets a line below it once the row with the sections has gone under it

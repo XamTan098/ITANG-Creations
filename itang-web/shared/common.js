@@ -2,7 +2,7 @@
 // always agree on prices, statuses and settings. It must not touch the page itself.
 
 import { useDelivery, weigh } from "./delivery.js";
-import { BUNDLES, DAYS, PAYMENTS, PRODUCTS } from "./products.js";
+import { BUNDLES, DAYS, PAYMENTS, PRODUCTS, STOCK } from "./products.js";
 
 export const pesos = n => "₱" + n.toLocaleString("en-PH");
 
@@ -40,8 +40,8 @@ shop.use = (saved = {}) => {
   PRODUCTS.forEach(p => p.sizes.forEach((s, i) => {
     const id = `${p.id}-${i}`;
     s.price = whole(saved.prices?.[id], 1, 99999, starting.prices[id]);
-    // A size without a count is always available
-    shop.stock[id] = whole(saved.stock?.[id], -9999, 9999, null);
+    // A size that the team left empty is not counted, so it is always available
+    shop.stock[id] = saved.stock?.[id] === null ? null : whole(saved.stock?.[id], -9999, 9999, STOCK);
   }));
   BUNDLES.trio.off = whole(saved.off, 0, 99999, starting.off);
   DAYS.first = whole(saved.first, 0, 30, starting.days.first);

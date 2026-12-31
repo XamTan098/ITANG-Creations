@@ -888,6 +888,7 @@ import { store } from "./store.js";
     $("login").hidden = false;
     $("password").focus();
   };
+  const noDatabase = "The database is not connected to this site yet. In Vercel, connect the same database to the shop project and the admin project, then redeploy both.";
   let trying = false;
   $("login").addEventListener("submit", async e => {
     e.preventDefault();
@@ -902,7 +903,7 @@ import { store } from "./store.js";
         password: "That password is not right. Please type it again.",
         many: "Too many tries. Please wait 15 minutes.",
         setup: "The admin password is not set yet. Set ADMIN_PASSWORD, with 8 characters or more, in the file server/config.js.",
-        nodatabase: "The database is not connected to this site yet. In Vercel, connect the same database to the shop project and the admin project, then redeploy both."
+        nodatabase: noDatabase
       }[error?.code] || "The server can't be reached. Check your internet and try again.";
       $("password").focus();
     }
@@ -925,9 +926,9 @@ import { store } from "./store.js";
       show();
       alerts.check(list.filter(o => o.status === "new" && o.source === "page"));
     },
-    late: () => {
+    late: code => {
       if (open) $("admin-late").hidden = false;
-      else if ($("login").hidden) set($("admin-wait"), "The orders can't be reached yet. This page keeps trying by itself.");
+      else if ($("login").hidden) set($("admin-wait"), code === "nodatabase" ? noDatabase : "The orders can't be reached yet. This page keeps trying by itself.");
     },
     out: signIn
   });

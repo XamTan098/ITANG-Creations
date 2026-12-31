@@ -2,6 +2,7 @@
 // To change a size, a description or a picture, edit this file only.
 // price is in pesos for one jar.
 // scale sets how big the picture is drawn for that size (1 = fills the frame).
+// STOCK (below the products) is how many jars of each size there are at the start.
 export const PRODUCTS = [
   {
     id: "peanut-butter",
@@ -181,6 +182,9 @@ export const BUNDLES = {
   pair: { name: "Buy 2 Large, get 1 Small free" },
   trio: { name: "Large Trio", off: 100 }
 };
+
+// Jars of each size at the start. The team changes the real count on the admin page.
+export const STOCK = 99;
 
 // The days a customer can choose for pick-up, counted from today. Deliveries have no day to
 // choose, see delivery.js. closed lists the days of the week without pick-ups and deliveries:

@@ -26,7 +26,7 @@ export const store = (() => {
       later();
     } catch (error) {
       if (error?.code === "login") on.out();
-      else { on.late(); later(); }
+      else { on.late(error?.code); later(); }
     }
   };
   document.addEventListener("visibilitychange", () => { if (!document.hidden && timer) look(); });
