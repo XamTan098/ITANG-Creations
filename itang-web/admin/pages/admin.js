@@ -3,7 +3,7 @@
 // is put in the page as plain text, never as code.
 import { alerts } from "./alerts.js";
 import { dayText, newNumber, pesos, priceOf, shop, statusName, STATUSES, two } from "./common.js";
-import { areaOf, AREAS, courierFee, courierOf, COURIERS, expectIn, kilos, mainCourier, plusDays, PROVINCES, WEIGHTS, whenText } from "./delivery.js";
+import { areaOf, courierOf, COURIERS, deliveryFee, expectIn, kilos, mainCourier, plusDays, PROVINCES, whenText } from "./delivery.js";
 import { BUNDLES, DAYS, PAYMENTS, PRODUCTS } from "./products.js";
 import { store } from "./store.js";
 
@@ -30,8 +30,23 @@ import { store } from "./store.js";
   const isoDay = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
   const dayFromNow = n => { const d = new Date(); d.setDate(d.getDate() + n); return isoDay(d); };
   const SIZES = PRODUCTS.flatMap(p => p.sizes.map((s, i) => ({
-    id: `${p.id}-${i}`, name: `${p.name}, ${s.label.toLowerCase()}`, amount: s.amount, size: s
+    id: `${p.id}-${i}`, name: `${p.name}, ${s.label.toLowerCase()}`, amount: s.amount, size: s, image: p.image
   })));
+  const tidy = text => text.replace(/ g\b/, "\u00a0g");
+  // The small picture with a number on its corner, as in the cart of the shop
+  const thumb = (image, n) => {
+    const picture = Object.assign(el("img"), { src: image, alt: "", width: 64, height: 64 });
+    return el("span", "thumb", picture, ...(n ? [el("span", "", String(n))] : []));
+  };
+  // The picture of a line of an order. A bundle shows its three jars.
+  const imageOf = l => {
+    const words = [l.name, ...l.contents].join(" ").toLowerCase();
+    const them = PRODUCTS.filter(p => words.includes(p.name.toLowerCase()));
+    return l.contents.length ? `images/bundles/${them.length === 1 ? them[0].id : "large-trio"}.webp` : (them[0] || PRODUCTS[0]).image;
+  };
+  const jarList = (counts, none) => counts.length
+    ? counts.map(([s, n]) => el("li", "", thumb(s.image), el("span", "", s.name, el("small", "", tidy(s.amount))), el("b", "", String(n))))
+    : [el("li", "none", none)];
 
   /* ---- What is saved ---- */
 
@@ -168,7 +183,7 @@ import { store } from "./store.js";
   // One order. The row is made once, and later changes only replace what differs.
   const makeRow = key => {
     const now = () => list.find(o => o.key === key);
-    const status = chip("new"), name = el("b"), number = el("span"), about = el("span"), money = el("span", "money"), tags = el("span", "tags");
+    const status = chip("new"), name = el("b"), number = el("span"), about = el("span"), money = el("span", "money"), tags = el("span", "tags"), picture = el("span");
     const open = button("row-open", "", () => {
       const show = body.hidden;
       body.hidden = !show;
@@ -176,7 +191,7 @@ import { store } from "./store.js";
       if (show) kept.add(key);
     });
     open.setAttribute("aria-expanded", "false");
-    open.append(status, el("span", "who", name, number), about, money);
+    open.append(picture, el("span", "who", name, number), el("span", "state", status, about), el("span", "owed", money, tags));
 
     const warn = el("p", "warn");
     const next = button("button main", "", () => { const o = now(); kept.add(key); setStatus(o, nextStep(o)[0]); });
@@ -188,7 +203,7 @@ import { store } from "./store.js";
     otherLabel.htmlFor = other.id;
     const pay = button("outline", "", () => { kept.add(key); setPaid(now(), !now().paid); });
 
-    const facts = el("dl"), lines = el("ul", "lines"), total = el("p", "total", el("span"), el("span")), history = el("p", "hint");
+    const facts = el("dl"), lines = el("ul", "side-list"), sums = el("dl", "side-rows"), history = el("p", "hint");
 
     const fee = el("input");
     Object.assign(fee, { id: `fee-${key}`, type: "number", min: 0, max: 9999, inputMode: "numeric" });
@@ -240,7 +255,7 @@ import { store } from "./store.js";
     const track = field("Tracking number", "track", "input", { maxLength: 40, autocomplete: "off" });
     track.input.addEventListener("change", () => save(() => store.changeOrder(key, { tracking: track.input.value.trim() }))
       .then(ok => { if (ok) toast(`Tracking number of ${now().number} saved.`); }));
-    const parcel = el("div", "actions", by.box, track.box);
+    const parcel = el("div", "actions parcel", by.box, track.box);
     const told = () => { const o = now(); if (needsText(o)) save(() => store.changeOrder(key, { told: news(o) })); };
 
     const note = el("textarea");
@@ -267,13 +282,13 @@ import { store } from "./store.js";
     send.addEventListener("click", told);
 
     const body = el("div", "row-body",
-      warn,
-      el("div", "actions", next, el("div", "", otherLabel, other), pay),
-      el("div", "row-parts",
-        el("div", "", el("h3", "", "Order"), lines, total, facts, history),
-        el("div", "", days, parcel, feeField,
-          el("div", "", el("h3", "", "Message for the customer"), words, el("div", "actions", send, copy), copied),
-          el("div", "", noteLabel, note))));
+      el("div", "work",
+        warn,
+        el("div", "actions", next, el("div", "", otherLabel, other), pay),
+        days, parcel, feeField,
+        el("div", "", el("h3", "", "Message for the customer"), words, el("div", "actions", send, copy), copied),
+        el("div", "", noteLabel, note)),
+      el("div", "order-side", el("h3", "", "Order"), lines, sums, facts, history));
     body.hidden = true;
 
     let shown;
@@ -284,6 +299,7 @@ import { store } from "./store.js";
       fillChip(status, o);
       set(name, o.name);
       set(number, o.number);
+      picture.replaceChildren(...(o.lines.length ? [thumb(imageOf(o.lines[0]), o.jars)] : []));
       set(about, `${o.outside ? carrier(o).name : o.way}, ${arrival(o)}`);
       set(money, pesos(due(o)));
       tags.replaceChildren(...[o.paid ? "Paid" : o.status === "cancelled" ? "" : o.reference ? "Check payment" : "Not paid",
@@ -313,12 +329,15 @@ import { store } from "./store.js";
       pay.hidden = o.status === "cancelled" && !o.paid;
 
       lines.replaceChildren(...o.lines.map(l => {
-        const row = el("li", "", el("b", "", `${l.n} x`), el("span", "", l.name), el("span", "", pesos(l.price)));
-        if (l.contents.length) row.append(el("ul", "", ...l.contents.map(c => el("li", "", c))));
-        return row;
+        const words = el("div", "", tidy(l.name));
+        if (l.contents.length) words.append(el("ul", "", ...l.contents.map(c => el("li", "", tidy(c)))));
+        return el("li", "", thumb(imageOf(l), l.n), words, el("b", "", pesos(l.price)));
       }));
-      set(total.firstElementChild, `${jars(o.jars)}${o.fee ? `, with ${pesos(o.fee)} delivery fee` : ""}`);
-      set(total.lastElementChild, pesos(due(o)));
+      sums.replaceChildren(...[
+        [`Subtotal, ${jars(o.jars)}`, pesos(o.total)],
+        ["Delivery", o.fee ? pesos(o.fee) : o.way === "Pick-up" ? "Pick-up, free" : o.outside ? "No fee yet" : "Free"],
+        ["Total", pesos(due(o))]
+      ].flatMap(([a, b], i) => [el("dt", i === 2 ? "sum" : "", a), el("dd", i === 2 ? "sum" : "", b)]));
       facts.replaceChildren(...[
         ["Mobile", o.mobile || "None"],
         ...(o.way === "Delivery" ? [
@@ -328,7 +347,7 @@ import { store } from "./store.js";
         ] : [["Pick-up", dayText(expectedOf(o)?.to || o.day, true)]]),
         ["Payment", `${o.pay}, ${o.paid ? "paid" : "not paid"}${o.reference ? `, reference ${o.reference}` : ""}`],
         ...(o.notes ? [["Notes", o.notes]] : []),
-        ["Came in by", o.source === "page" ? "The order page" : "Text, added by the team"]
+        ["Came in by", o.source === "page" ? "The shop" : "Text, added by the team"]
       ].flatMap(([a, b]) => [el("dt", "", a), el("dd", "", b)]));
       const times = [["Placed", o.placed], ["Changed by the customer", o.changed],
         ...[...STATUSES.slice(1), "cancelled"].map(s => [statusName(s, o.way, o.outside), Number(o.times[s])])].filter(([, t]) => t).sort((a, b) => a[1] - b[1]);
@@ -351,7 +370,7 @@ import { store } from "./store.js";
       copy.hidden = send.hidden = !o.mobile;
       send.href = `sms:${phone(o.mobile)}${apple ? "&" : "?"}body=${encodeURIComponent(words.textContent)}`;
     };
-    const root = el("li", "", el("div", "row-top", open, tags), body);
+    const root = el("li", "", open, body);
     return { root, update, open: () => { body.hidden = false; open.setAttribute("aria-expanded", "true"); open.focus({ preventScroll: true }); root.scrollIntoView({ block: "nearest" }); } };
   };
 
@@ -416,9 +435,9 @@ import { store } from "./store.js";
     b.append(...inside);
     return b;
   };
-  const tile = ([label, value, hint, press]) => {
+  const tile = ([label, value, hint, press, due]) => {
     const inside = [el("span", "", label), el("strong", "", String(value)), el("small", "", hint)];
-    return press ? pressable("tile", press, ...inside) : el("div", "tile", ...inside);
+    return press ? pressable(due ? "tile due" : "tile", press, ...inside) : el("div", "tile", ...inside);
   };
   const fillOnce = (box, state, make) => {
     const now = JSON.stringify(state);
@@ -448,7 +467,7 @@ import { store } from "./store.js";
     const e = expectedOf(o), first = text => text.charAt(0).toUpperCase() + text.slice(1);
     const day = !e ? "ETA when confirmed" : isLate(o) ? `Late, ${dayText(e.to)}` : isDelayed(o) ? `Delayed to ${expectText(o)}` : o.outside ? `ETA ${expectText(o)}` : first(expectText(o));
     return el("li", isLate(o) ? "late" : "", pressable("", () => showOne(o), status,
-      el("span", "", el("b", "", o.name), ` ${place}, ${jars(o.jars)}`),
+      el("span", "place", el("b", "", o.name), ` ${place}, ${jars(o.jars)}`),
       el("span", "day", day, ...[o.outside && o.status === "ready" ? o.tracking || "No tracking number" : "", needsText(o) ? "Text not sent" : ""]
         .filter(Boolean).map(t => el("small", "", t)))));
   };
@@ -473,7 +492,7 @@ import { store } from "./store.js";
       ["Not paid yet", pesos(unpaid.reduce((sum, o) => sum + due(o), 0)), orders(unpaid.length)],
       ["Sales this month", money(sold), orders(sold.length)]
     ];
-    fillOnce($("tiles"), tiles, () => tiles.map(([a, b, c, s, where]) => tile([a, b, c, s && showStatus(s, where)])));
+    fillOnce($("tiles"), tiles, () => tiles.map(([a, b, c, s, where]) => tile([a, b, c, s && showStatus(s, where), s === "new" && b > 0])));
 
     const open = list.filter(openOrder), city = open.filter(inCity), sent = open.filter(byCourier);
     const parts = (...them) => them.filter(([n]) => n).map(([n, words]) => `${n} ${words}`).join(", ");
@@ -482,15 +501,14 @@ import { store } from "./store.js";
     fillDue("courier-list", sent, "No open orders for the courier.");
     const leaving = sent.filter(o => o.status !== "ready"), fees = leaving.reduce((sum, o) => sum + o.fee, 0);
     set($("courier-name"), mainCourier().name);
-    set($("courier-sum"), sent.length ? `${parts([leaving.length, "to ship"], [sent.length - leaving.length, "on the way"], [sent.filter(isLate).length, "late"])}${fees ? `. Fees to pay the courier: ${pesos(fees)}` : ""}.`
+    set($("courier-sum"), sent.length ? `${parts([leaving.length, "to ship"], [sent.length - leaving.length, "on the way"], [sent.filter(isLate).length, "late"])}${fees ? `. Delivery fees from customers: ${pesos(fees)}` : ""}.`
       : "Shows what to ship, what is on the way, and when it should arrive.");
     fillDue("due-list", open.filter(o => o.way === "Pick-up" && (expectedOf(o)?.to || "9") <= dayFromNow(1)), "No pick-ups today or tomorrow.");
 
     const need = SIZES.map(s => [s, making.reduce((sum, o) => sum + o.items.filter(([id]) => id === s.id).reduce((a, [, n]) => a + n, 0), 0)]).filter(([, n]) => n);
-    fillOnce($("jars-table"), need.map(([s, n]) => [s.id, n]), () => need.length
-      ? table(["Jar", "How many"], need.map(([s, n]) => [`${s.name}, ${s.amount}`, n]), ["All", need.reduce((sum, [, n]) => sum + n, 0)])
-      : [el("tbody", "", el("tr", "", el("td", "", "No jars to prepare.")))]);
-    set($("new-count"), with_("new").length || "");
+    fillOnce($("jars-list"), need.map(([s, n]) => [s.id, n]), () => jarList(need, "No jars to prepare."));
+    set($("jars-all").firstElementChild, need.length ? "All" : "");
+    set($("jars-all").lastElementChild, need.length ? jars(need.reduce((sum, [, n]) => sum + n, 0)) : "");
   };
 
   /* ---- Sales ---- */
@@ -519,8 +537,8 @@ import { store } from "./store.js";
     });
     const total = sold.reduce((sum, o) => sum + o.total, 0);
     const tiles = [["Sales", pesos(total), ""], ["Orders", sold.length, ""], ["Average order", pesos(sold.length ? Math.round(total / sold.length) : 0), ""],
-      ["Delivery fees", pesos(sold.reduce((sum, o) => sum + o.fee, 0)), "Paid on to the courier"]];
-    fillOnce($("sales-tiles"), tiles, () => tiles.map(tile));
+      ["Delivery fees", pesos(sold.reduce((sum, o) => sum + o.fee, 0)), "From customers, before the courier is paid"]];
+    fillOnce($("sales-tiles"), tiles, () => tiles.map(t => tile(t)));
     set($("chart-by"), range ? "by day" : "by month");
     const most = Math.max(...bars.map(b => b.sum));
     // A round number on top, such as 500 or 2,000
@@ -543,8 +561,8 @@ import { store } from "./store.js";
     $("chart").setAttribute("aria-label", `Bar chart of sales ${range ? "by day" : "by month"}. Total ${pesos(total)}. Use the left and right arrow keys to read each bar.`);
     readBar(at < bars.length ? at : -1);
     fillOnce($("chart-table"), bars, () => table([range ? "Day" : "Month", "Orders", "Sales"], bars.filter(b => b.n).map(b => [b.long, b.n, pesos(b.sum)]), ["All", sold.length, pesos(total)]));
-    const count = SIZES.map(s => [s.name, sold.reduce((sum, o) => sum + o.items.filter(([id]) => id === s.id).reduce((a, [, n]) => a + n, 0), 0)]).sort((a, b) => b[1] - a[1]);
-    fillOnce($("sold-table"), count, () => table(["Jar", "Sold"], count));
+    const count = SIZES.map(s => [s, sold.reduce((sum, o) => sum + o.items.filter(([id]) => id === s.id).reduce((a, [, n]) => a + n, 0), 0)]).sort((a, b) => b[1] - a[1]);
+    fillOnce($("sold-list"), count.map(([s, n]) => [s.id, n]), () => jarList(count));
   };
   $("range").addEventListener("change", () => { at = -1; showSales(); });
   $("chart").addEventListener("keydown", e => {
@@ -573,7 +591,7 @@ import { store } from "./store.js";
       $("find").value = filter.find;
       kept.clear();
       location.hash = "orders";
-    }, el("span", "", el("b", "", c.name), ` ${c.mobile}`),
+    }, el("span", "", el("b", "", c.name), c.mobile),
       el("span", "", `${orders(c.n)}, last on ${new Date(c.last).toLocaleDateString("en-PH", { month: "short", day: "numeric" })}`),
       el("span", "money", `${pesos(c.spent)} spent`)))));
   };
@@ -581,44 +599,48 @@ import { store } from "./store.js";
   /* ---- Products and settings ---- */
 
   $("products-list").innerHTML = PRODUCTS.map(p => `
-    <fieldset class="edit"><legend>${p.name}</legend>
-      ${p.sizes.map((s, i) => `
-      <div><b>${s.label}, ${s.amount}</b>
-        <label>Price in pesos <input id="price-${p.id}-${i}" type="number" inputmode="numeric" min="1" max="99999"></label>
-        <label>Jars in stock <input id="stock-${p.id}-${i}" type="number" inputmode="numeric" min="-9999" max="9999" placeholder="Not counted"></label>
-      </div>`).join("")}
-    </fieldset>`).join("") + `
-    <fieldset class="edit"><legend>${BUNDLES.trio.name}</legend>
-      <div><b>One Large of each</b><label>Pesos off <input id="price-off" type="number" inputmode="numeric" min="0" max="99999"></label></div>
-    </fieldset>`;
+    <div class="order-product" role="group" aria-label="${p.name}">
+      <img src="${p.image}" alt="" width="900" height="900">
+      <h3>${p.name}</h3>
+      <div class="order-sizes">
+        ${p.sizes.map((s, i) => `
+          <div class="edit-size">
+            <span><b>${s.label}</b> ${tidy(s.amount)}</span>
+            <label>Price in pesos <input id="price-${p.id}-${i}" type="number" inputmode="numeric" min="1" max="99999"></label>
+            <label>Jars in stock <input id="stock-${p.id}-${i}" type="number" inputmode="numeric" min="-9999" max="9999" placeholder="Not counted"></label>
+          </div>`).join("")}
+      </div>
+    </div>`).join("");
+  // The bundles that customers see in the cart, priced with the numbers that are typed above
+  const SETS = [
+    ...PRODUCTS.map(p => ({ id: p.id, name: p.name, what: "2 Large, and 1 Small free" })),
+    { id: "large-trio", name: BUNDLES.trio.name, what: "1 Large jar of every product" }
+  ];
+  $("bundles-list").innerHTML = SETS.map(s => `
+    <div class="order-set" role="group" aria-label="${s.name} bundle">
+      <img src="images/bundles/${s.id}.webp" alt="" width="1200" height="800">
+      <div><h3>${s.name}</h3><p>${s.what}</p><p class="set-price"><strong></strong> <s></s> <span></span></p></div>
+      ${s.id === "large-trio" ? `<label class="bundle-off">Pesos off <input id="price-off" type="number" inputmode="numeric" min="0" max="99999"></label>` : ""}
+    </div>`).join("");
+  const showBundles = () => {
+    const typed = id => Math.max(0, Math.round(Number($(id).value)) || 0);
+    const last = p => typed(`price-${p.id}-${p.sizes.length - 1}`);
+    SETS.forEach((s, i) => {
+      const p = PRODUCTS[i], first = p ? typed(`price-${p.id}-0`) : 0;
+      const full = p ? 2 * last(p) + first : PRODUCTS.reduce((sum, p) => sum + last(p), 0);
+      const off = p ? first : Math.min(full, typed("price-off"));
+      const [price, old, saved] = $("bundles-list").children[i].querySelector(".set-price").children;
+      price.textContent = pesos(full - off);
+      old.textContent = pesos(full);
+      saved.textContent = `Customers save ${pesos(off)}`;
+      old.hidden = saved.hidden = !off;
+    });
+  };
+  $("products-form").addEventListener("input", showBundles);
   $("set-closed").innerHTML = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
     .map((d, i) => `<label class="check"><input type="checkbox" id="closed-${i}"> <span>${d}</span></label>`).join("");
   $("set-owners").innerHTML = PAYMENTS.map(p => `
     <div><label for="owner-${p.name}">${p.name} ${p.number}</label><input id="owner-${p.name}" maxlength="60" autocomplete="off"></div>`).join("");
-
-  // The fees of each courier: one row for each weight, one column for each area
-  $("set-courier").append(...COURIERS.map(c => new Option(c.name)));
-  const feeId = (c, area, i) => `fee-${COURIERS.indexOf(c)}-${area}-${i}`;
-  $("set-fees").innerHTML = COURIERS.map(c => `
-    <details><summary>Fees of ${c.name.replace("&", "&amp;")}</summary><div class="wide-table"><table><thead><tr><th scope="col">Up to</th>${AREAS.map(a => `<th scope="col">${a}</th>`).join("")}</tr></thead>
-      <tbody>${WEIGHTS.map((w, i) => `<tr><th scope="row">${w} kg</th>${AREAS.map(a => `<td><input id="${feeId(c, a, i)}" type="number" inputmode="numeric" min="1" max="9999" aria-label="${c.name.replace("&", "&amp;")}, ${a}, up to ${w} kg"></td>`).join("")}</tr>`).join("")}</tbody></table></div></details>`).join("");
-  // Which courier is cheaper, worked out from the fees above for orders that customers often make
-  const compare = () => {
-    const area = $("compare-area").value;
-    const often = [["1 Small jar", [0]], ["1 Large jar", [2]], ["3 Large jars", [2, 2, 2]], ["6 Large jars", [2, 2, 2, 2, 2, 2]]].map(([name, sizes]) => [name, priceOf([[SIZES[2].id, sizes.filter(s => s === 2).length], [SIZES[0].id, sizes.filter(s => !s).length]].filter(([, n]) => n)).weight]);
-    let won = COURIERS.map(() => 0);
-    const body = often.map(([name, grams]) => {
-      const all = COURIERS.map(c => courierFee(grams, area, c)), least = Math.min(...all);
-      all.forEach((f, i) => { if (f === least) won[i]++; });
-      return [`${name}, ${kilos(grams)}`, ...all.map(pesos)];
-    });
-    fillOnce($("compare-table"), body, () => table(["Packed order", ...COURIERS.map(c => c.name)], body));
-    const best = COURIERS[won.indexOf(Math.max(...won))];
-    set($("compare-result"), `${best.name} is cheaper for ${won[COURIERS.indexOf(best)]} of these ${often.length} orders to ${area === "Island" ? "island provinces" : area}.${best === mainCourier() ? " It is the main courier." : ` The main courier is ${mainCourier().name}.`}`);
-  };
-  $("compare-area").append(...AREAS.map(a => new Option(a === "Island" ? "Island provinces" : a, a)));
-  $("compare-area").addEventListener("change", compare);
-  shop.onChange.push(compare);
 
   // A form that is being changed is never overwritten. It fills again after it is saved.
   const forms = {
@@ -630,6 +652,7 @@ import { store } from "./store.js";
         box.filled = shop.stock[s.id];
       });
       $("price-off").value = BUNDLES.trio.off;
+      showBundles();
     },
     shop: () => {
       $("set-open").checked = shop.open;
@@ -638,8 +661,7 @@ import { store } from "./store.js";
       $("set-last").value = DAYS.last;
       for (let i = 0; i < 7; i++) $(`closed-${i}`).checked = DAYS.closed.includes(i);
       PAYMENTS.forEach(p => { $(`owner-${p.name}`).value = p.owner; });
-      $("set-courier").value = mainCourier().name;
-      COURIERS.forEach(c => AREAS.forEach(a => c.fees[a].forEach((fee, i) => { $(feeId(c, a, i)).value = fee; })));
+      $("set-fee").value = deliveryFee();
     }
   };
   const dirty = {};
@@ -695,13 +717,10 @@ import { store } from "./store.js";
     }
     const closed = [0, 1, 2, 3, 4, 5, 6].filter(i => $(`closed-${i}`).checked);
     if (closed.length === 7) return [null, "Keep at least one day open. To stop all orders, turn off “The shop takes orders”."];
-    const fees = Object.fromEntries(COURIERS.map(c => [c.name, Object.fromEntries(AREAS.map(a => [a, WEIGHTS.map((_, i) => number(feeId(c, a, i), 1, 9999))]))]));
-    if (COURIERS.some(c => AREAS.some(a => fees[c.name][a].some(Number.isNaN)))) {
-      $("set-fees").querySelector("[aria-invalid]").closest("details").open = true;
-      return [null, "Type every courier fee as a whole number of pesos, 1 or more."];
-    }
+    const fee = number("set-fee", 0, 9999);
+    if (Number.isNaN(fee)) return [null, "Type the delivery fee as a whole number of pesos. 0 is free."];
     return [{
-      courier: $("set-courier").value, fees,
+      fee,
       open: $("set-open").checked, notice: $("set-notice").value.trim(), first, last, closed,
       owners: Object.fromEntries(PAYMENTS.map(p => [p.name, $(`owner-${p.name}`).value.trim()]))
     }];
@@ -710,23 +729,40 @@ import { store } from "./store.js";
   /* ---- Adding an order that came by text ---- */
 
   const dialog = $("new-order");
-  $("new-pay").append(...[...PAYMENTS.map(p => p.name), "Cash"].map(p => new Option(p)));
+  $("new-pay").append(...[...PAYMENTS.map(p => p.name), "Cash"].map(p => new Option(p, p)));
   $("new-jars").innerHTML = PRODUCTS.map(p => `
-    <fieldset><legend>${p.name}</legend>${p.sizes.map((s, i) => `
-      <label>${s.label} <input id="new-${p.id}-${i}" type="number" inputmode="numeric" min="0" max="99" placeholder="0"></label>`).join("")}
+    <fieldset><legend><span class="thumb"><img src="${p.image}" alt="" width="64" height="64"></span>${p.name}</legend>${p.sizes.map((s, i) => `
+      <div><span><b>${s.label}</b> ${tidy(s.amount)}</span>
+        <div class="stepper">
+          <button type="button" data-add="-1" aria-label="One less, ${p.name} ${s.label}">&minus;</button>
+          <input id="new-${p.id}-${i}" type="number" inputmode="numeric" min="0" max="99" value="0" aria-label="Quantity, ${p.name} ${s.label}">
+          <button type="button" data-add="1" aria-label="One more, ${p.name} ${s.label}">+</button>
+        </div>
+      </div>`).join("")}
     </fieldset>`).join("");
+  $("new-jars").addEventListener("click", e => {
+    const by = Number(e.target.closest("[data-add]")?.dataset.add);
+    if (!by) return;
+    const box = e.target.closest(".stepper").querySelector("input");
+    box.value = Math.min(99, Math.max(0, (Math.round(box.value) || 0) + by));
+    showNew();
+  });
   $("new-province").append(new Option("Butuan City, free delivery", ""), ...PROVINCES.map(p => new Option(p, p)));
   let newId = "";
 
   const newItems = () => SIZES.map(s => [s.id, Math.min(99, Math.max(0, Math.round($(`new-${s.id}`).value) || 0))]).filter(([, n]) => n);
   const showNew = () => {
-    const { total, jars: n, weight } = priceOf(newItems());
+    const { total, jars: n } = priceOf(newItems());
     const delivery = $("new-way").value === "Delivery", province = delivery ? $("new-province").value : "";
-    const fee = province && areaOf(province) ? courierFee(weight, areaOf(province)) : 0;
+    const fee = province && n ? deliveryFee() : 0;
     $("new-count-jars").textContent = jars(n) + (fee ? `, with ${pesos(fee)} for ${mainCourier().name}` : "");
     $("new-total").textContent = pesos(total + fee);
     $("new-place").hidden = $("new-to").hidden = !delivery;
     $("new-when").hidden = delivery;
+    // Cash is only for orders that the customer picks up
+    const cash = [...$("new-pay").options].find(o => o.value === "Cash");
+    cash.disabled = delivery;
+    cash.textContent = delivery ? "Cash, only for pick-up" : "Cash";
   };
   $("new-form").addEventListener("input", showNew);
 
@@ -741,7 +777,7 @@ import { store } from "./store.js";
         counts[`${p.id}-${i}`] = (counts[`${p.id}-${i}`] || 0) + Number(m[1]);
     }));
     const found = Object.keys(counts).length;
-    if (found) SIZES.forEach(s => { $(`new-${s.id}`).value = counts[s.id] || ""; });
+    if (found) SIZES.forEach(s => { $(`new-${s.id}`).value = counts[s.id] || 0; });
     const put = (id, value) => { if (value) $(id).value = value; };
     put("new-name", field("Name"));
     put("new-mobile", field("Mobile"));
@@ -783,6 +819,7 @@ import { store } from "./store.js";
       ["new-mobile", !/^(09|\+?639)\d{9}$/.test(value("new-mobile").replace(/[\s()-]/g, "")), "Enter an 11-digit mobile number that starts with 09."],
       ["new-day", !delivery && !value("new-day"), "Choose the pick-up day."],
       ["new-address", delivery && !value("new-address"), "Enter the address."],
+      ["new-pay", delivery && value("new-pay") === "Cash", "Cash is only for pick-up. Choose GCash or Maya."],
       [`new-${SIZES[0].id}`, !items.length, "Add at least one jar."],
       ["new-text", newId && list.some(o => o.number === newId), `${newId} is already in your orders.`]
     ];
@@ -817,10 +854,17 @@ import { store } from "./store.js";
   const pages = [...admin.querySelectorAll("[data-page]")];
   const links = [...$("admin-nav").querySelectorAll("a")];
   let open = false;
+  // The bar on top and the bell say how many new orders wait
+  const showNews = () => {
+    const n = list.filter(o => o.status === "new").length;
+    set($("new-count"), n || "");
+    set($("strip-shop"), shop.open ? "The shop is open" : "The shop is closed");
+    set($("strip-new"), n ? `${n} new ${n === 1 ? "order" : "orders"}` : "No new orders");
+  };
   const show = () => {
     if (!open) return;
     ({ overview: showOverview, orders: showOrders, sales: showSales, customers: showCustomers })[page()]?.();
-    set($("new-count"), list.filter(o => o.status === "new").length || "");
+    showNews();
   };
   const page = () => {
     const name = location.hash.replace(/^#/, "") || "overview";
@@ -840,7 +884,7 @@ import { store } from "./store.js";
     open = false;
     alerts.stop();
     if (dialog.open) dialog.close();
-    ["admin-wait", "admin-app", "admin-nav", "team-bar", "toast"].forEach(id => { $(id).hidden = true; });
+    ["admin-wait", "admin-app", "admin-nav", "admin-links", "admin-strip", "foot-links", "toast"].forEach(id => { $(id).hidden = true; });
     $("login").hidden = false;
     $("password").focus();
   };
@@ -865,14 +909,16 @@ import { store } from "./store.js";
     trying = false;
   });
   // Loading the page again also takes the orders off this device
-  $("sign-out").addEventListener("click", () => store.signOut().then(() => location.reload(), () => toast("That did not work. Check your internet and try again.")));
+  ["sign-out", "foot-out"].forEach(id => $(id).addEventListener("click", () => store.signOut().then(() => location.reload(), () => toast("That did not work. Check your internet and try again."))));
 
   store.watch({
     news: ({ orders, settings, shopUrl }) => {
       open = true;
       ["login", "admin-wait", "admin-late"].forEach(id => { $(id).hidden = true; });
-      ["admin-app", "admin-nav", "team-bar"].forEach(id => { $(id).hidden = false; });
-      $("see-shop").hidden = !/^https:\/\//.test(shopUrl);
+      ["admin-app", "admin-nav", "admin-links", "admin-strip", "foot-links"].forEach(id => { $(id).hidden = false; });
+      $("see-shop").hidden = !/^(https:\/\/|http:\/\/localhost)/.test(shopUrl);
+      $("foot-shop").hidden = $("see-shop").hidden;
+      $("foot-shop").href = shopUrl;
       $("see-shop").href = shopUrl;
       combine(orders);
       shop.use(settings);
@@ -885,5 +931,9 @@ import { store } from "./store.js";
     },
     out: signIn
   });
+  // A line below the bar once the page is scrolled, as in the shop
+  const line = () => document.querySelector(".top-bars").classList.toggle("scrolled", scrollY > 0);
+  addEventListener("scroll", line, { passive: true });
+  line();
   go();
 }

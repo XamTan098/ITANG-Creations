@@ -12,9 +12,9 @@ Made for IT101 and IS108 (Human-Computer Interaction).
 
 ## Features
 
-**Shop:** products with sizes and prices, bundle discounts that apply by themselves, free delivery in Butuan City, delivery to other places with the courier fee in the total, pick-up, GCash, Maya or cash, and a receipt. Orders can also be sent by text.
+**Shop:** products with sizes and prices, bundle discounts that apply by themselves, free delivery in Butuan City, delivery to the rest of the Philippines for one fee, pick-up, GCash or Maya, cash for pick-ups, and a receipt. Orders can also be sent by text.
 
-**Admin (with a password):** new orders and their status, payments, an overview of deliveries in the city and by courier with their expected days, tracking numbers and delays, courier fees, notes, stock, prices, sales, customers, pick-up days, orders that came by text, and an alert for each new order.
+**Admin (with a password):** new orders and their status, payments, an overview of deliveries in the city and by courier with their expected days, tracking numbers and delays, the delivery fee, notes, stock, prices, sales, customers, pick-up days, orders that came by text, and an alert for each new order.
 
 ## Technologies and tools
 
@@ -40,7 +40,7 @@ The admin password is `ADMIN_PASSWORD` in `server/config.js`. The terminal shows
 
 1. Open the admin site, sign in, and keep it open. It rings when an order comes in.
 2. Open the shop in another tab, choose a size, and press **Order**.
-3. Fill in the steps, press **Finalize order**, then **Place order**.
+3. In the cart, press **Checkout**, fill in the details, and press **Complete order**. With GCash or Maya, the QR code is on the next page.
 4. Back on the admin site, open the new order and confirm it.
 5. Send the customer the ready-made text message in the order, so they know that it is confirmed and when to expect it.
 6. If a delivery takes longer, press **Delay by one day** or type the new day, then send the new message.
@@ -51,23 +51,20 @@ The admin password is `ADMIN_PASSWORD` in `server/config.js`. The terminal shows
 | Where | Courier | Fee | When |
 |---|---|---|---|
 | Butuan City | The business | Free | Today or tomorrow, while stock lasts. The team texts the customer if it takes longer. |
-| Outside Butuan City | J&T Express | By area and weight, added to the total that the customer pays | By text after the order is confirmed: 3 to 7 days to Luzon and the Visayas, 1 to 5 days in Mindanao, 5 to 6 days to island provinces, after the parcel leaves |
+| Outside Butuan City | J&T Express | ₱130 to every place, however many jars | By text after the order is confirmed: 3 to 7 days to Luzon and the Visayas, 1 to 5 days in Mindanao, 5 to 6 days to island provinces, after the parcel leaves |
 
 Customers choose a day only for pick-up.
 
-J&T Express is the main courier because it is cheaper than LBC Express for a box of jars. These are the fees for a parcel from Mindanao to Luzon, checked on December 30, 2026:
+The fee is the average that J&T Express charges for a small parcel, minus ₱30 that the shop pays. J&T charges by weight and area. These are its fees from Mindanao, checked on December 30, 2026:
 
-| Packed box | J&T Express | LBC Express |
-|---|---|---|
-| Up to 0.5 kg | ₱105 | ₱215 |
-| Up to 1 kg | ₱195 | ₱215 |
-| Up to 3 kg | ₱215 | ₱335 |
-| Up to 5 kg | ₱370 | ₱555 |
-| Up to 10 kg | ₱715 | ₱1,120 |
+| Packed box | Luzon | Visayas | Mindanao | Islands |
+|---|---|---|---|---|
+| Up to 0.5 kg | ₱105 | ₱105 | ₱85 | ₱115 |
+| Up to 1 kg | ₱195 | ₱175 | ₱155 | ₱185 |
+| Up to 3 kg | ₱215 | ₱195 | ₱180 | ₱205 |
+| Up to 5 kg | ₱370 | ₱370 | ₱360 | ₱380 |
 
-LBC has a soft pouch for ₱155 up to 1 kg, but a pouch does not protect jars. LBC charges a valuation fee on top.
-
-The LBC fees are for Metro Manila to Mindanao, used here for the other direction. Sources: [J&T fees](https://www.howtoquick.net/2019/07/jt-express-rates-luzon-visayas-mindanao.html), [LBC fees](https://sellershipment.com/ph-en/ecommerce-shipping-cost/lbc-express-shipping-rates-philippines/) and [J&T delivery days](https://philnews.ph/2023/09/04/jt-express-delivery-time-shipping-days-package-origin-destination/). Confirm them at the branch, then type the right fees, or choose the other courier, under **Settings** on the admin site. The first fees, the provinces of each area and the weight of the packing are in `shared/delivery.js`.
+The first three rows are ₱160 on average, so customers pay ₱130 and the shop pays the difference. Change the fee under **Settings** on the admin site. The first fee, the provinces, the days and the weight of the packing are in `shared/delivery.js`. Confirm the prices at the branch. Sources: [J&T fees](https://www.howtoquick.net/2019/07/jt-express-rates-luzon-visayas-mindanao.html) and [J&T delivery days](https://philnews.ph/2023/09/04/jt-express-delivery-time-shipping-days-package-origin-destination/).
 
 ## Where the orders are
 
@@ -125,4 +122,4 @@ Without a database, the shop still opens, but customers can only text their orde
 
 ## Credits
 
-The food photos are from Flickr under the [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) license. The names are on the Photo credits page of the shop.
+The food photos are from Flickr under the [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) license. The names are on the Photo credits page of the shop. The picture behind the peanut butter comment (`peanut-spread.webp`) was made with AI.

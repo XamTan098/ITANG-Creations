@@ -6,7 +6,7 @@ export const PRODUCTS = [
   {
     id: "peanut-butter",
     name: "Peanut butter",
-    image: "images/peanut-butter.jpg",
+    image: "images/peanut-butter.webp",
     alt: "Jar of ITANG Peanut Creations peanut butter with a yellow lid",
     text: "Roasted peanuts ground into a spread. Put it on warm pandesal, or stir it into kare-kare sauce.",
     unit: "jar",
@@ -57,7 +57,7 @@ export const PRODUCTS = [
   {
     id: "tablea-discs",
     name: "Tablea discs",
-    image: "images/tablea-discs.jpg",
+    image: "images/tablea-discs.webp",
     alt: "Clear wide-mouth jar of ITANG tablea discs with a yellow lid",
     text: "Roasted cacao, ground and pressed into rounds. Drop them in hot water and whisk for tsokolate.",
     unit: "jar",
@@ -108,7 +108,7 @@ export const PRODUCTS = [
   {
     id: "tablea-powder",
     name: "Tablea powder",
-    image: "images/tablea-powder.jpg",
+    image: "images/tablea-powder.webp",
     alt: "Clear jar of ITANG tablea powder with a yellow lid",
     text: "The same cacao in powder form. It mixes faster, and it is easier to measure for baking and champorado.",
     unit: "jar",
@@ -155,6 +155,22 @@ export const PRODUCTS = [
         }
       ]
     }
+  }
+];
+
+// What customers told us, translated. Each comment has a photo behind it in images/people.
+export const COMMENTS = [
+  {
+    name: "Emman", product: "Peanut butter", stars: 5, image: "images/people/peanut-spread.webp",
+    text: "The peanut butter tastes really good! It’s creamy, delicious, and not overly sweet. You can really taste the peanuts, and it goes perfectly with bread. Definitely worth buying again!"
+  },
+  {
+    name: "Rosemary", product: "Tablea powder", stars: 5, image: "images/people/tsokolate.webp",
+    text: "I love the rich chocolate flavor of the tablea! It has an authentic taste and makes a delicious hot chocolate drink. Perfect for relaxing in the morning or during rainy days. Highly recommended!"
+  },
+  {
+    name: "Rosalia", product: "Peanut butter and tablea discs", stars: 5, image: "images/people/together.webp",
+    text: "Both products are amazing! The peanut butter is smooth and flavorful, while the tablea has a rich and satisfying chocolate taste. You can tell that they’re made with quality ingredients. Will definitely order again!"
   }
 ];
 

@@ -1,49 +1,31 @@
-// Everything about delivery: the couriers, their fees and days, and when an order arrives.
+// Everything about delivery: the fee, the couriers and their days, and when an order arrives.
 // Shared by the shop, the admin site and the server, so all three always agree.
 //
 //   Within Butuan City    free, and it arrives today or tomorrow while stock lasts
-//   Outside Butuan City   by courier. The customer pays the fee together with the jars,
-//                         and gets the expected arrival by text after the order is confirmed.
+//   Outside Butuan City   by courier, for one fee that is the same everywhere. The customer pays
+//                         it together with the jars, and gets the expected arrival by text
+//                         after the order is confirmed.
 import { DAYS } from "./products.js";
 
-// The heaviest parcel of each step, in kilos. The fees below follow the same order.
-export const WEIGHTS = [0.5, 1, 3, 4, 5, 6, 7, 8, 9, 10];
+// The delivery fee in pesos to every place outside Butuan City, however many jars. The team can
+// change it on the admin page, under Settings.
+//   How it was set: J&T Express charges 85 to 215 pesos for a parcel of up to 3 kilos from
+//   Mindanao, which is 160 on average over its areas and weight steps (0.5, 1 and 3 kilos;
+//   price list checked on December 30, 2026). The shop pays 30 of that, so customers pay 130.
+const FEE = 130;
 
-// Fees in pesos for a parcel sent from Mindanao, and the usual days on the way.
-// Checked on December 30, 2026. Fees change, so the team can type new ones on the admin
-// page, under Settings. The first courier is the main one, because it is the cheaper one.
-//   J&T Express: its price list for parcels from Mindanao
-//   LBC Express: the cheapest box for each weight (Kilobox Mini, then an own box). LBC also
-//   has soft pouches from 155 pesos, but those do not protect jars.
+// The usual days on the way. The first courier is the main one.
 export const COURIERS = [
-  {
-    name: "J&T Express", site: "jtexpress.ph",
-    fees: {
-      Luzon: [105, 195, 215, 325, 370, 435, 505, 575, 645, 715],
-      Visayas: [105, 175, 195, 285, 370, 435, 505, 575, 645, 715],
-      Mindanao: [85, 155, 180, 270, 360, 435, 505, 575, 645, 715],
-      Island: [115, 185, 205, 295, 380, 445, 515, 585, 655, 725]
-    },
-    days: { Luzon: [3, 7], Visayas: [3, 7], Mindanao: [1, 5], Island: [5, 6] }
-  },
-  {
-    name: "LBC Express", site: "lbcexpress.com",
-    fees: {
-      Luzon: [215, 215, 335, 448, 555, 672, 784, 896, 1008, 1120],
-      Visayas: [215, 215, 335, 448, 555, 672, 784, 896, 1008, 1120],
-      Mindanao: [215, 215, 335, 448, 555, 672, 784, 896, 1008, 1120],
-      Island: [215, 215, 335, 448, 555, 672, 784, 896, 1008, 1120]
-    },
-    days: { Luzon: [4, 12], Visayas: [4, 12], Mindanao: [4, 12], Island: [3, 20] }
-  }
+  { name: "J&T Express", site: "jtexpress.ph", days: { Luzon: [3, 7], Visayas: [3, 7], Mindanao: [1, 5], Island: [5, 6] } },
+  { name: "LBC Express", site: "lbcexpress.com", days: { Luzon: [4, 12], Visayas: [4, 12], Mindanao: [4, 12], Island: [3, 20] } }
 ];
-export const AREAS = Object.keys(COURIERS[0].fees);
+export const AREAS = Object.keys(COURIERS[0].days);
 
 // What the packing weighs in grams: one empty jar, and the box with its padding.
-// Weigh a packed box once and correct these, because the fee depends on them.
+// The team sees about how heavy a parcel is, because the courier charges the shop by weight.
 export const PACKING = { jar: 40, box: 150 };
 
-// The provinces by the area that the courier charges for. Island is for places that need a boat or a detour.
+// The provinces by area, because the days on the way depend on it. Island is for places that need a boat or a detour.
 const PLACES = {
   Luzon: ["Metro Manila", "Abra", "Albay", "Aurora", "Bataan", "Batangas", "Benguet", "Bulacan", "Cagayan", "Camarines Norte",
     "Camarines Sur", "Catanduanes", "Cavite", "Ifugao", "Ilocos Norte", "Ilocos Sur", "Isabela", "Kalinga", "La Union", "Laguna",
@@ -64,31 +46,19 @@ export const areaOf = province => AREAS.find(a => PLACES[a].includes(province));
 
 /* ---- What the team set on the admin page ---- */
 
-const starting = structuredClone(COURIERS.map(c => c.fees));
-let main = COURIERS[0];
+let fee = FEE;
+export const deliveryFee = () => fee;
 export const courierOf = name => COURIERS.find(c => c.name === name);
-export const mainCourier = () => main;
-
+export const mainCourier = () => COURIERS[0];
 export const useDelivery = (saved = {}) => {
-  main = courierOf(saved.courier) || COURIERS[0];
-  COURIERS.forEach((c, i) => AREAS.forEach(area => {
-    const list = saved.fees?.[c.name]?.[area];
-    c.fees[area] = starting[i][area].map((fee, n) => Number.isInteger(list?.[n]) && list[n] > 0 && list[n] <= 9999 ? list[n] : fee);
-  }));
+  fee = Number.isInteger(saved.fee) && saved.fee >= 0 && saved.fee <= 9999 ? saved.fee : FEE;
 };
 
-/* ---- Fees ---- */
+/* ---- Weight ---- */
 
 // The weight of the packed order in grams. sizeOf finds the size of a jar by its id.
 export const weigh = (items, sizeOf) => items.length
   ? items.reduce((sum, [id, n]) => sum + n * (parseInt(sizeOf(id).amount, 10) + PACKING.jar), PACKING.box) : 0;
-// An order that is heavier than the heaviest parcel goes out in more than one parcel
-export const courierFee = (grams, area, courier = main) => {
-  const fees = courier.fees[area], most = WEIGHTS.at(-1) * 1000;
-  if (!fees || !grams) return 0;
-  const rest = grams % most;
-  return Math.floor(grams / most) * fees.at(-1) + (rest ? fees[WEIGHTS.findIndex(w => rest <= w * 1000)] : 0);
-};
 export const kilos = grams => `${(Math.ceil(grams / 100) / 10).toLocaleString("en-PH")} kg`;
 
 /* ---- When an order arrives. Days have the form "2026-12-30". ---- */

@@ -2,7 +2,7 @@
 // that it sends is trusted: the prices and the total are worked out again here.
 import { problem } from "./http.js";
 import { CHOICES, priceOf, shop } from "../shared/common.js";
-import { areaOf, courierFee, mainCourier } from "../shared/delivery.js";
+import { areaOf, deliveryFee, mainCourier } from "../shared/delivery.js";
 import { DAYS, PAYMENTS } from "../shared/products.js";
 
 const line = (value, length) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, length) : "";
@@ -36,9 +36,8 @@ export const checkOrder = (o, team) => {
     items, lines, total, jars
   };
   if (order.outside) {
-    const area = areaOf(o.province);
-    if (!area) wrong("Choose the province");
-    Object.assign(order, { province: o.province, courier: mainCourier().name, weight, fee: courierFee(weight, area) });
+    if (!areaOf(o.province)) wrong("Choose the province");
+    Object.assign(order, { province: o.province, courier: mainCourier().name, weight, fee: deliveryFee() });
   }
   if (!order.name) wrong("The name is missing");
   if (!/^(09|\+?639)\d{9}$/.test(order.mobile.replace(/[\s()-]/g, ""))) wrong("The mobile number is wrong");
@@ -48,7 +47,7 @@ export const checkOrder = (o, team) => {
   if (order.way === "Pick-up" && (!/^\d{4}-\d\d-\d\d$/.test(order.day) || isNaN(new Date(order.day)))) wrong("The day is wrong");
   if (team) return order;
 
-  if (order.pay === "Cash" && order.outside) wrong("Cash is only for orders within Butuan City");
+  if (order.pay === "Cash" && order.way !== "Pick-up") wrong("Cash is only for pick-up");
   if (order.reference && !isReference(order.pay, order.reference)) wrong("The reference number is wrong");
   if (!shop.open) throw problem(409, "changed", "The shop is closed");
   if (order.way === "Pick-up" && (order.day < today(DAYS.first) || order.day > today(DAYS.last) || DAYS.closed.includes(new Date(order.day).getUTCDay())))

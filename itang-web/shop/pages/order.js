@@ -1,25 +1,28 @@
-// The order: how many jars of each product and size, plus the order page itself.
-// Steps 1 to 4 are the form. Steps 5 and 6, paying and sending the order, are in the panel.
-// script.js uses pesos(), small(), large(), stepper(), addToOrder(), addBundle() and showShop().
+// The order, from the cart to the "Thank you" page.
+// Three pages, one after the other, as in most online shops:
+//   #order      the cart: the jars and bundles, and "Checkout"
+//   #checkout   the customer's details, delivery and payment choice, and "Complete order"
+//   #thank-you  the placed order. With an e-wallet, the customer pays there.
+// script.js uses openAt(), orderSet() and showShop().
 // Prices come from common.js, and orders are sent with store.js.
-import { bundlesOf, CHOICES, costOf, dayText, linesOf, newNumber, pesos, priceOf, shop, smallId } from "./common.js";
-import { areaOf, courierFee, expectIn, kilos, mainCourier, PROVINCES, whenText } from "./delivery.js";
+import { bundlesOf, CHOICES, costOf, dayText, large, largeId, linesOf, newNumber, pesos, priceOf, shop, smallId } from "./common.js";
+import { deliveryFee, expectIn, mainCourier, PROVINCES, whenText } from "./delivery.js";
 import { BARANGAYS, BUNDLES, DAYS, PAYMENTS, PRODUCTS, TEXT_NUMBERS } from "./products.js";
 import { store } from "./store.js";
 
 // A minus button, a number and a plus button
-export const stepper = (id, label, value, min) => `
+const stepper = (id, label, value, min) => `
   <div class="stepper">
     <button type="button" data-step="-1" aria-label="One less, ${label}">&minus;</button>
     <input id="${id}" type="number" inputmode="numeric" min="${min}" max="99" value="${value}" aria-label="Quantity, ${label}">
     <button type="button" data-step="1" aria-label="One more, ${label}">+</button>
   </div>`;
 
-export let addToOrder, addBundle, showShop;
+export let openAt, orderSet, showShop;
 
 {
   const $ = id => document.getElementById(id);
-  const form = $("order-form");
+  const cart = $("cart-form"), form = $("checkout-form");
 
   const choices = CHOICES;
 
@@ -32,24 +35,28 @@ export let addToOrder, addBundle, showShop;
           <div class="order-size">
             <span><b>${s.label}</b> ${s.amount}<br><span data-price="${p.id}-${i}"></span><small data-stock="${p.id}-${i}"></small></span>
             ${stepper(`order-${p.id}-${i}`, `${p.name} ${s.label}`, 0, 0)}
+            <small class="in-set"></small>
           </div>`).join("")}
       </div>
     </div>`).join("");
 
   const online = PAYMENTS.map(p => p.name);
+  const COMPLETE = "Complete order";
   $("pay-list").innerHTML = [...PAYMENTS, { name: "Cash", type: "" }].map(p => `
-    <label><input type="radio" name="pay" id="pay-${p.name.toLowerCase()}${p.type ? "" : "-choice"}" value="${p.name}"><span><b>${p.name}</b> <small>${p.type}</small></span></label>`).join("");
+    <div>
+      <label><input type="radio" name="pay" id="pay-${p.name.toLowerCase()}${p.type ? "" : "-choice"}" value="${p.name}"><b>${p.name}</b> <small>${p.type}</small></label>
+      <p hidden></p>
+    </div>`).join("");
   document.querySelectorAll(".accepts").forEach(e => {
-    e.textContent = `Accepts ${new Intl.ListFormat("en-GB").format([...online, "cash"])}`;
+    e.textContent = `Accepts ${new Intl.ListFormat("en-GB").format(online)}`;
   });
 
   const count = c => Math.min(99, Math.max(0, Math.round($(c.id).value) || 0));
   const chosen = () => choices.filter(c => count(c) > 0);
   const jars = n => `${n} ${n === 1 ? "jar" : "jars"}`;
-  const inWords = jars;
   const total = () => choices.reduce((sum, c) => sum + count(c), 0);
 
-  // How many of each jar are in the order, by the id of its box
+  // How many of each jar are in the cart, by the id of its box
   const amounts = () => Object.fromEntries(choices.map(c => [c.id, count(c)]));
   const cost = () => costOf(amounts());
 
@@ -71,191 +78,219 @@ export let addToOrder, addBundle, showShop;
   const orderLines = () => linesOf(amounts());
 
   const radio = name => form.elements[name].value;
+  const typed = id => $(id).value.trim();
   const way = () => radio("way");
-  const account = () => PAYMENTS.find(p => p.name === radio("pay"));
+  const accountOf = name => PAYMENTS.find(p => p.name === name);
+  const account = () => accountOf(radio("pay"));
 
-  // Delivery is free in Butuan City. Anywhere else a courier brings it, and the customer
-  // pays the fee of the courier together with the jars.
+  // Delivery is free in Butuan City. Anywhere else a courier brings it for one fee, which
+  // the customer pays together with the jars.
   const outside = () => way() === "Delivery" && radio("area") === "Outside";
-  const weight = () => priceOf(chosen().map(c => [c.stock, count(c)])).weight;
-  const fee = () => outside() ? courierFee(weight(), areaOf($("province").value)) : 0;
+  const fee = () => outside() && total() ? deliveryFee() : 0;
   const due = () => cost() + fee();
-  const feeNote = () => way() !== "Delivery" || !radio("area") ? ""
-    : !outside() ? "Delivery is free within Butuan City."
-    : fee() ? "" : "Choose your province to see the delivery fee.";
   // Within the city: today or tomorrow. If one of them is a closed day, the next open day.
   const cityDays = () => whenText(expectIn(dateIn(0)), dateIn(0));
   const whenNote = () => !radio("area") ? "" : outside()
-    ? `We ship with ${mainCourier().name}. After we confirm your order, we text you the date to expect it.`
+    ? `We ship with ${mainCourier().name} for ${pesos(deliveryFee())}. After we confirm your order, we text you the date to expect it.`
     : `Expect it ${cityDays()}, while stock lasts. If it takes longer, we text you the new day.`;
 
-  // What happens after the form: the number of the order, whether it was sent (placed here,
-  // or texted), whether the customer pays later, and whether the order changed after it was sent
-  let after = {};
-
-  // With an e-wallet the customer pays first and sends the reference number with the
-  // order. With cash the order comes first.
-  const payFirst = () => !radio("pay") || Boolean(account());
-  const reference = () => $("reference").value.replace(/\s/g, "");
-  const referenceOk = () => account()?.digits ? /^\d{6,}$/.test(reference()) : /^(?=.*\d)[a-z\d]{6,}$/i.test(reference());
-  const paid = () => Boolean(account()) && referenceOk();
-
-  // "3 jars" on the left, the price on the right. With a delivery fee, the jars and the
-  // fee are above the total.
-  const fillTotal = (line, fees) => {
-    const row = (name, price) => make("p", make("span", name), make("span", pesos(price)));
-    line.replaceChildren(make("span", fee() ? "Total" : jars(total())), make("span", pesos(due())));
-    fees.hidden = !fee();
-    fees.replaceChildren(...(fee() ? [row(jars(total()), cost()),
-      row(`${mainCourier().name} to ${$("province").value}, ${kilos(weight())}`, fee())] : []));
-  };
+  // attempt: the number and key of the order that is about to be sent, so that pressing the
+  // button twice never makes two orders. last: the order that was sent, for "Thank you".
+  let attempt = null, last = null;
 
   const make = (tag, ...inside) => {
     const e = document.createElement(tag);
     e.append(...inside);
     return e;
   };
-  const fillList = (list, removable) => {
+  const tidy = text => text.replace(/ g\b/, "\u00a0g");
+  const fillDetails = (list, details) => list.replaceChildren(...details.flatMap(([name, text]) => [make("dt", name), make("dd", text)]));
+
+  /* ---- 1. The cart ---- */
+
+  // The lines with "Remove"
+  const fillCart = () => {
+    const list = $("summary-list");
     // An unchanged list stays as it is, so that a press on "Remove" is never lost
     const now = JSON.stringify(orderLines());
     if (list.shown === now) return;
     list.shown = now;
-    const tidy = text => text.replace(/ g\b/, "\u00a0g");
     list.replaceChildren(...orderLines().map(l => {
       const row = make("li", make("b", `${l.n} x`), make("span", tidy(l.name)), make("span", pesos(l.price)));
       if (l.contents.length) {
         row.className = "set";
         row.append(make("ul", ...l.contents.map(c => make("li", tidy(c)))));
       }
-      if (removable) {
-        const button = make("button", "Remove");
-        button.type = "button";
-        button.className = "link";
-        button.setAttribute("aria-label", `Remove ${l.n} x ${l.name}`);
-        button.addEventListener("click", () => {
-          const have = amounts();
-          takeOut(`Removed ${l.n} x ${l.name}.`, Object.fromEntries(choices.map(c => [c.id, have[c.id] - (l.jars[c.id] || 0)])));
-        });
-        row.append(button);
-      }
+      const button = make("button", "Remove");
+      button.type = "button";
+      button.className = "link";
+      button.setAttribute("aria-label", `Remove ${l.n} x ${l.name}`);
+      button.addEventListener("click", () => {
+        const have = amounts();
+        takeOut(`Removed ${l.n} x ${l.name}.`, Object.fromEntries(choices.map(c => [c.id, have[c.id] - (l.jars[c.id] || 0)])));
+      });
+      row.append(button);
       return row;
     }));
+  };
+
+  // The Merienda bundles, each with its own number, below the single jars
+  const SETS = [
+    ...PRODUCTS.map(p => ({
+      id: p.id, title: `${BUNDLES.pair.name}: ${p.name.toLowerCase()}`, name: p.name, what: "2 Large, and 1 Small free",
+      jars: { [largeId(p)]: 2, [smallId(p)]: 1 }
+    })),
+    { id: "large-trio", title: BUNDLES.trio.name, name: BUNDLES.trio.name, what: "1 Large jar of every product",
+      jars: Object.fromEntries(PRODUCTS.map(p => [largeId(p), 1])) }
+  ];
+  $("set-list").innerHTML = SETS.map(s => `
+    <div class="order-set">
+      <img src="images/bundles/${s.id}.webp" alt="" width="1200" height="800">
+      <div><h3>${s.name}</h3><p>${s.what}</p><p class="set-price"><strong></strong> <s></s> <span></span></p></div>
+      ${stepper(`set-${s.id}`, s.title, 0, 0)}
+      <p class="error" role="alert"></p>
+    </div>`).join("");
+  const setsIn = have => {
+    const { trios, pairs } = bundlesOf(have);
+    return Object.fromEntries(SETS.map((s, i) => [s.id, pairs[i] ?? trios]));
+  };
+  const NONE = Object.fromEntries(choices.map(c => [c.id, 0]));
+  const showSets = () => {
+    const sets = setsIn(amounts());
+    const inSets = {};
+    SETS.forEach((s, i) => {
+      const n = sets[s.id], now = costOf({ ...NONE, ...s.jars });
+      const full = choices.reduce((sum, c) => sum + (s.jars[c.id] || 0) * c.price, 0);
+      $(`set-${s.id}`).value = n;
+      const [price, old, saved] = $("set-list").children[i].querySelector(".set-price").children;
+      price.textContent = pesos(now);
+      old.textContent = pesos(full);
+      saved.textContent = `You save ${pesos(full - now)}`;
+      old.hidden = saved.hidden = full <= now;
+      Object.entries(s.jars).forEach(([id, each]) => { inSets[id] = (inSets[id] || 0) + each * n; });
+    });
+    return inSets;
+  };
+  // Change the number of one bundle. Not more than there are jars for.
+  const changeSet = (set, by) => {
+    const have = amounts();
+    const more = Object.fromEntries(choices.map(c => [c.id, have[c.id] + by * (set.jars[c.id] || 0)]));
+    const error = $(`set-${set.id}`).closest(".order-set").querySelector(".error");
+    error.textContent = "";
+    if (by > 0 && choices.some(c => set.jars[c.id] && more[c.id] > shop.left(c.stock))) {
+      error.textContent = "There are not enough jars left for more of this bundle.";
+      update();
+      return false;
+    }
+    setAmounts(more);
+    undo = null;
+    update();
+    return true;
   };
 
   const setAmounts = have => choices.forEach(c => { $(c.id).value = have[c.id] || 0; });
 
   // What was taken out last. "Undo" brings it back until the next jar is added.
   let undo = null;
-  let last = {};
   const takeOut = (text, have) => {
     undo = { text, have: amounts() };
     setAmounts(have);
-    orderChanged();
-    [...form.querySelectorAll(".undo-note button")].find(b => b.offsetParent)?.focus({ preventScroll: true });
+    update();
+    cart.querySelector(".undo-note button").focus({ preventScroll: true });
   };
-  form.querySelectorAll(".undo-note button").forEach(b => b.addEventListener("click", () => {
+  cart.querySelector(".undo-note button").addEventListener("click", () => {
     setAmounts(undo.have);
     undo = null;
-    orderChanged();
-    $("part-jars").querySelector("input:not([hidden] *)")?.focus({ preventScroll: true });
+    update();
+    $("clear-order").focus({ preventScroll: true });
+  });
+  // Clearing empties the jars only. The name, address and other details stay.
+  $("clear-order").addEventListener("click", () => takeOut("Cart cleared.", {}));
+
+  // What is wrong with the jars. "" if they can be ordered.
+  const cartProblem = () => {
+    if (!shop.open) return `We are not taking orders right now. ${shop.notice}`;
+    if (!total()) return "Your cart is empty. Add at least one jar.";
+    return chosen().filter(c => count(c) > shop.left(c.stock)).map(c => shop.left(c.stock)
+      ? `Only ${jars(shop.left(c.stock))} of ${c.name.replace(/ jar$/, "")} left.`
+      : `${c.name.replace(/ jar$/, "")} is sold out. Please take it out.`).join(" ");
+  };
+  cart.addEventListener("submit", e => {
+    e.preventDefault();
+    if (showCartProblem()) return;
+    location.hash = "checkout";
+  });
+  const showCartProblem = () => {
+    const problem = cartProblem();
+    $("cart-status").textContent = problem;
+    if (problem) $("cart-status").scrollIntoView({ block: "center" });
+    return problem;
+  };
+  // Enter in a number box only takes over the number
+  cart.addEventListener("keydown", e => {
+    if (e.key !== "Enter" || !e.target.matches(".stepper input")) return;
+    e.preventDefault();
+    e.target.blur();
+  });
+
+  /* ---- The order beside the checkout and on the "Thank you" page ---- */
+
+  const imageOf = l => {
+    const ids = Object.keys(l.jars);
+    const product = PRODUCTS.find(p => ids[0].startsWith(`order-${p.id}-`));
+    return l.contents.length ? `images/bundles/${ids.length === PRODUCTS.length ? "large-trio" : product.id}.webp` : product.image;
+  };
+  // Everything about the order that both pages show, also after the prices change
+  const orderNow = () => ({
+    lines: orderLines().map(l => ({ n: l.n, name: l.name, price: l.price, contents: l.contents, image: imageOf(l) })),
+    jars: total(), cost: cost(), total: due(),
+    delivery: way() === "Pick-up" ? "Pick-up, free" : !radio("area") ? "Not chosen yet" : fee() ? pesos(fee()) : "Free"
+  });
+  const fillSide = (side, o) => {
+    const now = JSON.stringify(o);
+    if (side.shown === now) return;
+    side.shown = now;
+    side.querySelector(".side-toggle b").textContent = pesos(o.total);
+    side.querySelector(".side-list").replaceChildren(...o.lines.map(l => {
+      const image = Object.assign(make("img"), { src: l.image, alt: "", width: 64, height: 64 });
+      const thumb = make("div", image, make("span", l.n)), text = make("div", tidy(l.name));
+      thumb.className = "thumb";
+      thumb.lastChild.setAttribute("aria-label", `${l.n} of`);
+      if (l.contents.length) text.append(make("ul", ...l.contents.map(c => make("li", tidy(c)))));
+      return make("li", thumb, text, make("b", pesos(l.price)));
+    }));
+    const rows = side.querySelector(".side-rows");
+    fillDetails(rows, [[`Subtotal, ${jars(o.jars)}`, pesos(o.cost)], ["Delivery", o.delivery], ["Total", pesos(o.total)]]);
+    [...rows.children].slice(-2).forEach(e => { e.className = "sum"; });
+  };
+  document.querySelectorAll(".side-toggle").forEach(b => b.addEventListener("click", () => {
+    const open = b.getAttribute("aria-expanded") !== "true";
+    b.setAttribute("aria-expanded", open);
+    b.firstElementChild.textContent = `${open ? "Hide" : "Show"} order summary`;
   }));
 
-  // Step 1 lists only the jars in the order. While picking, it lists every jar.
-  let picking = false;
-  $("add-jar").addEventListener("click", () => {
-    picking = !picking;
-    update();
-    $("part-jars").scrollIntoView();
-  });
+  /* ---- Redraw everything that depends on the quantities or on a choice ---- */
 
-  // The steps of the form, and the places where their errors show
-  const steps = [
-    { id: "jars", name: "Jars", places: ["order-list"] },
-    { id: "way", name: "Delivery or pick-up", places: ["way", "area", "province", "city", "far-barangay", "street", "barangay", "day"] },
-    { id: "pay", name: "Payment choice", places: ["pay"] },
-    { id: "details", name: "Your details", places: ["customer", "mobile"] }
-  ];
-  $("checklist").innerHTML = steps.map((s, i) => `
-    <li><button type="button" data-step-id="${s.id}"><span class="mark" aria-hidden="true">${i + 1}</span> <span>${s.name}<span class="hidden-text"></span></span></button></li>`).join("")
-    + [5, 6].map(n => `
-    <li class="later"><span class="mark" aria-hidden="true">${n}</span> <span></span></li>`).join("");
-  $("checklist").addEventListener("click", e => {
-    const button = e.target.closest("button");
-    if (button) goTo(button.dataset.stepId);
-  });
-
-  // Bring a step to the top of the screen and put the cursor on what it still needs
-  const goTo = id => {
-    const step = steps.find(s => s.id === id);
-    const missing = problems().find(([place]) => step.places.includes(place));
-    if (id === "jars" && missing) picking = true;
-    $(`part-${id}`).scrollIntoView();
-    (missing ? $(missing[1]) : $(`part-${id}`).querySelector("input:not([hidden] *)")).focus({ preventScroll: true });
-  };
-
-  // Tick the finished steps, here, in the summary and in the bar on small screens
-  const showProgress = () => {
-    const missing = problems().map(([place]) => place);
-    const left = steps.filter((s, i) => {
-      const ready = !s.places.some(place => missing.includes(place));
-      $(`part-${s.id}`).querySelector(".done-mark").hidden = !ready;
-      const button = $("checklist").children[i].firstElementChild;
-      button.classList.toggle("ready", ready);
-      button.querySelector(".mark").textContent = ready ? "✓" : i + 1;
-      button.querySelector(".hidden-text").textContent = ready ? ", done" : ", not done yet";
-      return !ready;
-    });
-    const app = account();
-    const payStep = { name: app ? `Pay with ${app.name}` : radio("pay") ? "Pay in cash" : "Pay", done: paid() };
-    const textStep = { name: "Send us your order", done: Boolean(after.sent) };
-    const lastSteps = payFirst() ? [payStep, textStep] : [textStep, payStep];
-    lastSteps.forEach((s, i) => {
-      const row = $("checklist").children[steps.length + i];
-      row.classList.toggle("ready", s.done);
-      row.firstElementChild.textContent = s.done ? "✓" : steps.length + i + 1;
-      row.lastElementChild.textContent = s.name;
-    });
-    const done = steps.length - left.length + lastSteps.filter(s => s.done).length;
-    form.classList.toggle("ready", !left.length);
-    $("bar-total").textContent = total() ? `${jars(total())}, ${pesos(due())}` : "No jars yet";
-    $("bar-steps").textContent = `${done} of ${steps.length + 2} steps done`;
-    $("finalize-status").textContent = "";
-    // Safari drops a press when the text under the finger is replaced, so replace it only if it differs
-    const label = after.sent ? "See my receipt" : "Finalize order";
-    form.querySelectorAll(".finalize").forEach(b => { if (b.textContent !== label) b.textContent = label; });
-  };
-
-  // Redraw everything that depends on the quantities or on a choice
   const update = () => {
     const n = total();
-    if (!n) picking = true;
-    fillList($("summary-list"), true);
-    if (n) fillTotal($("summary-total"), $("summary-fees"));
-    else {
-      $("summary-total").textContent = "No jars yet.";
-      $("summary-fees").hidden = true;
-    }
-    form.querySelectorAll(".undo-note").forEach(note => {
-      note.hidden = !undo;
-      note.firstElementChild.textContent = undo?.text || "";
+    fillCart();
+    $("summary-total").replaceChildren(...(n ? [make("span", `Subtotal, ${jars(n)}`), make("span", pesos(cost()))] : ["No jars yet."]));
+    $("bar-total").textContent = n ? `${jars(n)}, ${pesos(cost())}` : "No jars yet";
+    $("cart-hint").hidden = !n;
+    if ($("cart-status").textContent) $("cart-status").textContent = cartProblem();
+    const note = cart.querySelector(".undo-note");
+    note.hidden = !undo;
+    note.firstElementChild.textContent = undo?.text || "";
+    const inSets = showSets();
+    choices.forEach(c => {
+      const bundled = inSets[c.id] || 0;
+      $(c.id).closest(".order-size").querySelector(".in-set").textContent = bundled ? `${bundled} in your bundle` : "";
     });
-    choices.forEach(c => { $(c.id).closest(".order-size").hidden = !picking && !count(c); });
-    $("order-list").querySelectorAll(".order-product").forEach(row => {
-      row.hidden = !row.querySelector(".order-size:not([hidden])");
-    });
-    $("add-jar").hidden = !n;
-    $("add-jar").textContent = picking ? "Done choosing jars" : "Add another jar";
     $("clear-order").hidden = !n;
     $("order-count").textContent = n || "";
     $("shop-bar").hidden = !n;
-    $("shop-total").textContent = `${jars(n)}, ${pesos(due())}`;
-    const { off } = bundlesOf(amounts());
+    $("shop-total").textContent = `${jars(n)}, ${pesos(cost())}`;
     const free = freeJars();
-    $("bundle-note").textContent = free.length
-      ? `Your Merienda bundle comes with ${free.map(f => `${f.n} free Small ${f.n === 1 ? "jar" : "jars"} of ${f.p.name.toLowerCase()}`).join(" and ")}. Add ${free.length === 1 && free[0].n === 1 ? "it" : "them"} in the order summary, if you like.`
-      : off
-      ? `Your Merienda bundles save you ${pesos(off)}. It is already taken off your total.`
-      : `Merienda bundles: buy 2 Large jars of one product and get 1 Small jar of it free, or order 1 Large jar of every product and save ${pesos(BUNDLES.trio.off)}.`;
     const freeNow = free.map(f => f.p.id + f.n).join();
     if ($("free-jars").shown !== freeNow) $("free-jars").replaceChildren(...free.map(({ p, n }) => {
       const button = make("button", `Complete your Merienda bundle: add ${n} free Small ${n === 1 ? "jar" : "jars"} of ${p.name.toLowerCase()}`);
@@ -263,15 +298,16 @@ export let addToOrder, addBundle, showShop;
       button.addEventListener("click", () => {
         $(smallId(p)).value = count({ id: smallId(p) }) + n;
         undo = null;
-        orderChanged();
-        ($("free-jars").querySelector("button") || form.querySelector(".summary .finalize")).focus({ preventScroll: true });
+        update();
+        ($("free-jars").querySelector("button") || cart.querySelector(".summary .go-checkout")).focus({ preventScroll: true });
       });
       return button;
     }));
-
     $("free-jars").shown = freeNow;
-    $("fee-note").textContent = feeNote();
-    $("fee-note").hidden = !n || !feeNote();
+    $("unpaid").hidden = !(last && accountOf(last.pay) && !last.reference);
+    if (last) $("unpaid").querySelector("b").textContent = last.number;
+
+    // Checkout
     $("pickup-note").hidden = way() !== "Pick-up";
     $("delivery-fields").hidden = way() !== "Delivery";
     $("address-fields").hidden = !radio("area");
@@ -280,56 +316,48 @@ export let addToOrder, addBundle, showShop;
     const when = whenNote();
     if ($("when-note").textContent !== when) $("when-note").textContent = when;
     $("when-note").hidden = !when;
-    $("province-fee").textContent = fee() ? `Delivery fee: ${pesos(fee())} for about ${kilos(weight())}, added to your total.`
-      : $("province").value ? "Add a jar to see the delivery fee." : "The delivery fee depends on the province and the weight.";
-
-    // An order that travels outside Butuan City is paid before it leaves, so no cash there
+    // Cash is only for orders that the customer picks up
     const cash = $("pay-cash-choice");
-    cash.disabled = outside();
+    cash.disabled = way() === "Delivery";
     if (cash.disabled) cash.checked = false;
-    $("pay-note").textContent = outside() ? "Cash is only for orders within Butuan City. Please use an e-wallet." : "";
-    cash.parentElement.querySelector("small").textContent = cash.disabled ? "Only within Butuan City"
-      : way() === "Delivery" ? "When we deliver"
-      : way() === "Pick-up" ? "When you pick it up"
-      : "On delivery or pick-up";
-    last = amounts();
-    showProgress();
+    $("pay-note").textContent = cash.disabled ? "Cash is only for pick-up. For delivery, please pay with an e-wallet." : "";
+    cash.parentElement.querySelector("small").textContent = way() === "Pick-up" ? "When you pick it up" : "Only for pick-up";
+    // The chosen way to pay says what happens after the button
+    $("pay-list").querySelectorAll("input").forEach(b => {
+      const text = b.closest("div").querySelector("p"), app = accountOf(b.value);
+      text.hidden = !b.checked;
+      text.textContent = app
+        ? `After you press “${COMPLETE}”, we show you the ${app.name} ${app.qr ? "QR code and " : ""}number for paying ${pesos(due())}.`
+        : `Please prepare ${pesos(due())}, the exact amount if you can.`;
+    });
+    if (n) fillSide($("checkout-side"), orderNow());
+    $("checkout-total").replaceChildren(make("span", "Total"), make("span", pesos(due())));
+    if (!$("text-way").hidden) fillText();
     save();
   };
 
-  // The customer changed something: an order that was already sent has to be sent again
-  const orderChanged = () => {
-    if (after.sent) after = { ...after, sent: false, changed: true };
-    update();
-    if (form.classList.contains("checked")) check();
+  // From the first page: open the cart at one product, or with a bundle in it.
+  // A bundle that is already in it is not added twice. Its number can be changed there.
+  let wanted = null;
+  // The list that the customer came for is on top: the single jars or the bundles
+  const putFirst = id => $("part-jars").prepend($(id));
+  openAt = product => {
+    putFirst("jar-part");
+    wanted = $("order-list").children[PRODUCTS.findIndex(p => p.id === product)];
   };
-
-  // jars is a list of [product, size number, how many]. The customer stays on the page.
-  let statusTimer;
-  addBundle = jars => {
-    // Not more than there is
-    const short = jars.find(([p, size, n]) => count({ id: `order-${p.id}-${size}` }) + n > shop.left(`${p.id}-${size}`));
-    if (short) {
-      const [p, size] = short;
-      $("shop-status").textContent = `Not added. Only ${inWords(shop.left(`${p.id}-${size}`))} of ${p.name}, ${p.sizes[size].label.toLowerCase()} left.`;
-      return false;
+  orderSet = id => {
+    const set = SETS.find(s => s.id === id);
+    if (!setsIn(amounts())[id] && !changeSet(set, 1)) {
+      $("shop-status").textContent = `There are not enough jars left to add ${set.title}.`;
+      return;
     }
-    jars.forEach(([p, size, n]) => {
-      const box = $(`order-${p.id}-${size}`);
-      box.value = Math.min(99, Number(box.value) + n);
-    });
-    undo = null;
-    picking = false;
-    orderChanged();
-    const names = jars.map(([p, size, n]) => `${n} x ${p.name}, ${p.sizes[size].label.toLowerCase()}`);
-    $("shop-status").textContent = `✓ Added ${names.join("; ")}`;
-    clearTimeout(statusTimer);
-    statusTimer = setTimeout(() => { $("shop-status").textContent = ""; }, 6000);
-    return true;
+    $("shop-status").textContent = "";
+    putFirst("bundle-part");
+    wanted = $(`set-${id}`).closest(".order-set");
+    location.hash = "order";
   };
-  addToOrder = (product, size, n) => addBundle([[PRODUCTS.find(p => p.id === product), size, n]]);
 
-  // Every stepper on the site, also the ones on the product cards
+  // The minus and plus buttons
   document.addEventListener("click", e => {
     const button = e.target.closest("[data-step]");
     if (!button) return;
@@ -340,53 +368,55 @@ export let addToOrder, addBundle, showShop;
   document.addEventListener("change", e => {
     const box = e.target;
     if (box.closest?.(".stepper")) box.value = Math.min(box.max, Math.max(box.min, Math.round(box.value) || 0));
-    if (!form.contains(box)) return;
-    const jar = choices.find(c => c.id === box.id);
-    if (jar) undo = last[jar.id] && !count(jar) ? { text: `Removed ${last[jar.id]} x ${jar.name}.`, have: last } : null;
-    orderChanged();
-    // A jar that reached zero leaves the list, so the cursor moves to "Undo"
-    if (jar && undo && !picking) form.querySelector(".undo-note button").focus({ preventScroll: true });
+    const set = SETS.find(s => box.id === `set-${s.id}`);
+    if (set) return void changeSet(set, box.value - setsIn(amounts())[set.id]);
+    if (!cart.contains(box) && !form.contains(box)) return;
+    if (cart.contains(box)) undo = null;
+    update();
+    if (checked) check();
   }, true);
-  form.addEventListener("input", e => {
+  cart.addEventListener("input", e => {
     // A typed number counts right away. Otherwise the page would move when the customer
     // presses the next button, and that press would miss.
-    if (e.target.type === "number" && count(e.target)) {
-      undo = null;
-      orderChanged();
-    }
-    if (!e.target.matches(".fields input, .fields textarea")) return;
-    showProgress();
+    if (!choices.some(c => c.id === e.target.id) || !count(e.target)) return;
+    undo = null;
+    update();
+  });
+  // A message goes away while the customer types, and not when the box loses the cursor.
+  // Otherwise the page would move under the next press.
+  form.addEventListener("input", () => {
+    if (checked) check();
+    if (!$("text-way").hidden) fillText();
     save();
   });
 
+  /* ---- 2. Checkout ---- */
+
   // What is still missing: [where the message goes, what to focus, message]
   const problems = () => {
-    const empty = id => !$(id).value.trim();
+    const empty = id => !typed(id);
     const list = [];
-    if (!total()) list.push(["order-list", choices[0].id, "Add at least one jar."]);
-    const over = chosen().filter(c => count(c) > shop.left(c.stock));
-    if (over.length) list.push(["order-list", over[0].id, over.map(c => shop.left(c.stock)
-      ? `Only ${jars(shop.left(c.stock))} of ${c.name.replace(/ jar$/, "")} left.`
-      : `${c.name.replace(/ jar$/, "")} is sold out. Please take it out.`).join(" ")]);
+    if (empty("customer")) list.push(["customer", "customer", "Enter your name."]);
+    if (!/^(09|\+?639)\d{9}$/.test($("mobile").value.replace(/[\s()-]/g, "")))
+      list.push(["mobile", "mobile", "Enter an 11-digit mobile number that starts with 09."]);
     if (!way()) list.push(["way", "way-delivery", "Choose delivery or pick-up."]);
     if (way() === "Delivery") {
       if (!radio("area")) list.push(["area", "area-butuan", "Choose where we deliver."]);
       else {
         if (outside() && empty("province")) list.push(["province", "province", "Choose the province."]);
         if (outside() && empty("city")) list.push(["city", "city", "Enter the city or town."]);
-        if (outside() && empty("far-barangay")) list.push(["far-barangay", "far-barangay", "Enter the barangay."]);
-        if (!outside() && empty("barangay")) list.push(["barangay", "barangay", "Choose the barangay."]);
         if (empty("street")) list.push(["street", "street", "Enter the house number and street."]);
+        if (!outside() && empty("barangay")) list.push(["barangay", "barangay", "Choose the barangay."]);
+        if (outside() && empty("far-barangay")) list.push(["far-barangay", "far-barangay", "Enter the barangay."]);
       }
     }
     if (way() === "Pick-up" && (empty("day") || $("day").value < dateIn(DAYS.first))) list.push(["day", "day", "Choose a day from the list."]);
     if (!radio("pay")) list.push(["pay", "pay-" + online[0].toLowerCase(), "Choose how you will pay."]);
-    if (empty("customer")) list.push(["customer", "customer", "Enter your name."]);
-    if (!/^(09|\+?639)\d{9}$/.test($("mobile").value.replace(/[\s()-]/g, "")))
-      list.push(["mobile", "mobile", "Enter an 11-digit mobile number that starts with 09."]);
     return list;
   };
 
+  // After the first press of the button, the messages follow every change
+  let checked = false;
   const check = () => {
     clearErrors();
     const list = problems();
@@ -394,6 +424,7 @@ export let addToOrder, addBundle, showShop;
       $(place + "-error").textContent = message;
       $(focus).setAttribute("aria-invalid", "true");
     });
+    $("place-status").textContent = !list.length ? "" : `${list.length} ${list.length === 1 ? "thing is" : "things are"} still missing. Look for the red text.`;
     return list;
   };
   const clearErrors = () => {
@@ -401,146 +432,126 @@ export let addToOrder, addBundle, showShop;
     form.querySelectorAll("[aria-invalid]").forEach(e => e.removeAttribute("aria-invalid"));
   };
 
-  form.addEventListener("submit", e => {
-    e.preventDefault();
-    if (!shop.open && !after.sent) {
-      $("finalize-status").textContent = `We are not taking orders right now. ${shop.notice}`;
-      $("bar-steps").textContent = "We are not taking orders right now";
-      return;
-    }
-    form.classList.add("checked");
-    const list = check();
-    if (list.length) {
-      goTo(steps.find(s => s.places.includes(list[0][0])).id);
-      const text = `${list.length} ${list.length === 1 ? "thing is" : "things are"} still missing.`;
-      $("finalize-status").textContent = `${text} Look for the red text.`;
-      $("bar-steps").textContent = text;
-      return;
-    }
-    if (!after.number) {
-      const now = new Date();
-      after.number = newNumber(now);
-      after.time = now.getTime();
-      save();
-    }
-    // The panel has its own address, so the Back button of any device closes it
-    location.hash = "send-order";
-    try { history.replaceState({ panel: true }, ""); } catch {}
-    route();
-  });
-
-  /* ---- The panel with steps 5 and 6 ---- */
-
-  const final = $("final");
-
-  // The orders this customer placed, and what the team set for each one
-
-
   const address = () => (outside() ? ["street", "far-barangay", "city", "province"] : ["street", "barangay"])
-    .map(id => $(id).value.trim()).concat(outside() ? [] : "Butuan City").join(", ");
+    .map(typed).concat(outside() ? [] : "Butuan City").join(", ");
 
-  // The days in words that stay true when the receipt is read later: "Wed, Dec 30 or Thu, Dec 31"
+  // The days in words that stay true when the page is read later: "Wed, Dec 30 or Thu, Dec 31"
   const cityDates = () => {
-    const { from, to } = expectIn(isoOf(new Date(after.first || Date.now())));
+    const { from, to } = expectIn(dateIn(0));
     return [...new Set([from, to])].map(day => dayText(day).replace(/, \d{4}$/, "")).join(" or ");
   };
 
-  // [name, value] pairs for the receipt and the text
-  const details = short => {
-    const value = id => $(id).value.trim();
-    const app = account();
-    const method = app ? app.name : way() === "Delivery" ? "Cash on delivery" : "Cash at pick-up";
-    return [
-      ["Name", value("customer")],
-      ["Mobile", value("mobile")],
-      [way(), way() === "Pick-up" ? dayText(value("day"), !short)
-        : outside() ? `By ${mainCourier().name}. We text you the date to expect it`
-        : `Within Butuan City, ${cityDates()}, while stock lasts`],
-      way() === "Delivery"
-        ? ["Address", address()]
-        : ["Pick up at", "Doongan, Butuan City"],
-      ["Payment", paid() ? `${method}, reference ${reference()}` : `${method}, not paid yet`],
-      ...(value("notes") ? [["Notes", value("notes")]] : [])
-    ];
+  // [name, value] pairs for the "Thank you" page and the text
+  const details = short => [
+    ["Name", typed("customer")],
+    ["Mobile", typed("mobile")],
+    [way(), way() === "Pick-up" ? dayText(typed("day"), !short)
+      : outside() ? `By ${mainCourier().name}. We text you the date to expect it`
+      : `Within Butuan City, ${cityDates()}, while stock lasts`],
+    way() === "Delivery" ? ["Address", address()] : ["Pick up at", "Doongan, Butuan City"],
+    ["Payment", account() ? account().name : "Cash at pick-up"],
+    ...(typed("notes") ? [["Notes", typed("notes")]] : [])
+  ];
+
+  let sending = false;
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    if (sending) return;
+    if (cartProblem()) {
+      location.hash = "order";
+      return void setTimeout(showCartProblem, 50);
+    }
+    checked = true;
+    const list = check();
+    const status = $("place-status");
+    if (list.length) {
+      const [, focus] = list[0];
+      $(focus).focus({ preventScroll: true });
+      $(focus).closest("div, section").scrollIntoView({ block: "center" });
+      return;
+    }
+    sending = true;
+    $("complete").textContent = "Sending your order…";
+    const now = new Date();
+    // Letters at the end, because two customers can get the same number
+    if (!attempt) {
+      const number = newNumber(now);
+      attempt = { number, key: `${number}-${Math.random().toString(36).slice(2, 8)}` };
+      save();
+    }
+    const items = chosen().map(c => [c.stock, count(c)]);
+    const { lines, total: price, jars: n, weight: grams } = priceOf(items);
+    const order = {
+      number: attempt.number, placed: now.getTime(), changed: 0,
+      name: typed("customer"), mobile: typed("mobile"), way: way(), day: way() === "Pick-up" ? typed("day") : "",
+      outside: outside(), address: way() === "Delivery" ? address() : "",
+      ...(outside() ? { province: typed("province"), courier: mainCourier().name, weight: grams, fee: fee() } : {}),
+      pay: radio("pay"), reference: "", notes: typed("notes"),
+      items, lines, total: price, jars: n
+    };
+    try {
+      if (!(await store.ready).canOrder) {
+        showTextWay("We can't take orders on this page right now. Please text yours to us.");
+      } else {
+        await store.placeOrder(attempt.key, order);
+        finish(true);
+      }
+    } catch (error) {
+      // The order reached the shop the first time, and only the answer got lost
+      if (error?.code === "started") finish(true);
+      // The prices, stock or open days changed after the page was opened
+      else if (error?.code === "changed") status.textContent = `${error.message}, so your order is not sent yet. Check the new total and press “${COMPLETE}” again.`;
+      else showTextWay(!["order", "many", "key", "nodatabase"].includes(error?.code)
+        ? "We could not reach the shop, so your order is not sent. Check your internet and press the button again, or text the order."
+        : "We could not take your order here. Please text it to us instead.");
+    }
+    sending = false;
+    $("complete").textContent = COMPLETE;
+  });
+
+  // The order was sent. It moves to the "Thank you" page, and the cart is empty again.
+  const finish = placed => {
+    last = {
+      ...orderNow(), number: attempt.number, key: attempt.key, placed, time: Date.now(), reference: "",
+      name: typed("customer"), mobile: typed("mobile"), pay: radio("pay"), way: way(), details: details(),
+      arrives: way() !== "Delivery" ? "" : outside() ? `That text also says when ${mainCourier().name} should bring it.` : `Expect it ${cityDates()}, while stock lasts.`
+    };
+    attempt = null;
+    undo = null;
+    checked = false;
+    form.reset();
+    clearErrors();
+    setAmounts({});
+    $("text-way").hidden = true;
+    $("reference").value = "";
+    $("reference-error").textContent = $("reference-status").textContent = "";
+    putFirst("jar-part");
+    update();
+    fillThanks();
+    // The Back button goes to the empty cart and not to the finished checkout
+    try { history.replaceState(null, "", "#order"); } catch {}
+    location.hash = "thank-you";
   };
+
+  /* ---- If the order can't be sent from this page, the customer can text it ---- */
 
   // Only plain letters, because a peso sign makes a text message cost more
   const orderText = () => [
-    `ITANG order ${after.number}${after.changed ? " (changed)" : ""}`,
+    `ITANG order ${attempt.number}`,
     ...orderLines().flatMap(l => [`${l.n} x ${l.name}: ${pesos(l.price)}`, ...l.contents.map(c => `- ${c}`)]),
-    ...(fee() ? [`Delivery fee to ${$("province").value}: ${pesos(fee())}`] : []),
+    ...(fee() ? [`Delivery fee: ${pesos(fee())}`] : []),
     `Total: ${pesos(due())} for ${jars(total())}${fee() ? " with delivery" : ""}`,
-    ...details(true).map(([name, text]) => `${name}: ${text}`)
+    ...details(true).map(([name, text]) => `${name}: ${text}${name === "Payment" && account() ? ", not paid yet" : ""}`)
   ].join("\n").replaceAll("₱", "P");
-
-  const fillDetails = (list, details) => list.replaceChildren(...details.flatMap(([name, text]) => [make("dt", name), make("dd", text)]));
 
   // iPhones and iPads want "&" before the message, other devices want "?"
   const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const international = number => "+63" + number.slice(1);
-  const textLink = number => `sms:${international(number)}${apple ? "&" : "?"}body=${encodeURIComponent(orderText())}`;
+  const textLink = (number, text) => `sms:${international(number)}${apple ? "&" : "?"}body=${encodeURIComponent(text)}`;
 
-  // Draws the whole panel. It runs again after everything that changes it.
-  const fillPanel = () => {
-    const app = account();
-    const first = payFirst();
-    const asking = first && !paid() && !after.payLater && !after.sent;
-
-    $("final-title").textContent = after.placed && after.sent ? "Order placed" : after.sent ? "Order sent" : "Almost done: send us your order";
-    $("final-lead").textContent = after.sent
-      ? `Thank you, ${$("customer").value.trim()}! ${after.placed ? "We have your order. " : ""}We will text ${$("mobile").value.trim()} to confirm your order.${way() !== "Delivery" ? "" : outside() ? ` That text also says when ${mainCourier().name} should bring it.` : ` Expect it ${cityDays()}, while stock lasts.`} Take a screenshot of the receipt to keep it. ${after.placed ? "To cancel it, text us the order number." : ""}`.trim()
-        + (first && !paid() ? " You still need to pay." : "")
-      : after.changed ? "You changed your order after sending it, so please send it to us again."
-      : "We do not have your order yet. Finish steps 5 and 6.";
-
-    const order = first ? [$("step-pay"), $("step-text")] : [$("step-text"), $("step-pay")];
-    if ($("final-steps").firstElementChild !== order[0]) $("final-steps").append(...order);
-    order.forEach((step, i) => { step.querySelector(".step-number").textContent = steps.length + 1 + i; });
-    $("step-pay").querySelector(".done-mark").hidden = !(paid() && (!after.sent || after.told));
-    $("step-text").querySelector(".done-mark").hidden = !after.sent;
-
-    // Paying. The amount has the delivery fee in it.
-    $("pay-title").textContent = app ? `Pay with ${app.name}` : `Pay ${pesos(due())} in cash`;
-    // A paid and sent order needs no more instructions
-    const finished = Boolean(after.sent && after.told);
-    $("pay-text").textContent = finished ? `Reference number ${reference()}. We will check it.` : app
-      ? (after.sent && !after.placed ? `After you pay, text us the reference number and your order number, ${after.number}.` : "")
-      : way() === "Delivery" ? "Pay our rider when your order arrives. Please prepare the exact amount."
-      : `Pay when you pick up your order at 📍 Doongan, Butuan City. Show order number ${after.number}.`;
-    $("pay-text").hidden = !$("pay-text").textContent;
-    $("pay-account").hidden = !app || finished;
-    $("reference-field").hidden = !(app && first) || finished || Boolean(after.sent && !after.placed);
-    $("send-reference").hidden = !(after.sent && after.placed);
-    if (app) {
-      final.querySelectorAll(".app").forEach(e => { e.textContent = app.name; });
-      $("pay-amount").textContent = pesos(due()) + (fee() ? ", with the delivery fee" : "");
-      $("pay-number").textContent = app.number;
-      // The account name and the QR code show once the business has added them
-      $("pay-owner").textContent = app.owner;
-      $("pay-owner").hidden = $("pay-owner-label").hidden = !app.owner;
-      $("pay-qr").hidden = $("pay-scan").hidden = !app.qr;
-      $("pay-copy").classList.toggle("for-touch", Boolean(app.qr));
-      if (app.qr) Object.assign($("pay-qr"), { src: app.qr, alt: `QR code for ${app.name} ${app.number}` });
-      $("reference").inputMode = app.digits ? "numeric" : "text";
-      $("reference-hint").textContent = `${app.name} shows it after you pay. ${app.digits ? "It has numbers only." : "It has letters or numbers."}`;
-      if (!reference() || paid()) showReferenceError(false);
-    }
-
-    // Sending: placing the order here, or texting it
-    $("place-way").hidden = !direct;
-    $("no-place").hidden = direct;
-    $("text-title").textContent = direct ? "Text your order instead" : "Text your order";
-    if (!direct) $("text-way").open = true;
-    $("place-order").textContent = after.changed && after.placed ? "Send the changes" : "Place order";
-    // An order that is being made can't change here anymore
-    const locked = after.locked && !after.sent;
-    $("place-locked").hidden = !locked;
-    $("place-order").hidden = locked;
-    $("place-hint").hidden = locked;
-    if (locked) $("text-way").open = true;
-    $("pay-ask").hidden = !asking;
-    $("send-tools").hidden = asking || Boolean(after.sent);
-    $("send-again").hidden = !after.sent || Boolean(after.placed);
+  qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
+  const fillText = () => {
+    if (!attempt) return;
     const text = orderText();
     if ($("order-text").value !== text) {
       $("order-text").value = text;
@@ -548,159 +559,25 @@ export let addToOrder, addBundle, showShop;
       $("copy-status").textContent = "";
     }
     const [number, backup] = TEXT_NUMBERS;
-    $("text-order").href = textLink(number);
+    $("text-order").href = textLink(number, text);
     $("text-first").textContent = number;
-    $("text-second").href = textLink(backup);
+    $("text-second").href = textLink(backup, text);
     $("text-second").textContent = `Use ${backup} instead`;
     const code = qrcode(0, "L");
     // Some cameras misread letters such as ñ, so the code has plain letters only
     code.addData(`SMSTO:${international(number)}:${text.normalize("NFD").replace(/[\u0300-\u036f]/g, "")}`);
     code.make();
     $("text-qr").innerHTML = code.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
-
-    // The receipt
-    fillDetails($("receipt-order"), [
-      ["Order number", after.number],
-      ["Date", new Date(after.time).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" })]
-    ]);
-    fillList($("receipt-list"));
-    fillTotal($("receipt-total"), $("receipt-fees"));
-    $("receipt-fee").textContent = feeNote();
-    fillDetails($("receipt-details"), details());
   };
-  qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
-
-  const showReferenceError = show => {
-    const app = account();
-    $("reference-error").textContent = show
-      ? `Check the number in ${app.name} and type it again. ${app.digits ? "It has numbers only, 6 or more." : "It has 6 or more letters and numbers."}` : "";
-    if (show) $("reference").setAttribute("aria-invalid", "true");
-    else $("reference").removeAttribute("aria-invalid");
+  const showTextWay = why => {
+    $("place-status").textContent = why;
+    $("text-way").hidden = false;
+    fillText();
+    $("place-status").scrollIntoView({ block: "center" });
   };
-
-  // Something changed inside the panel
-  const refresh = () => {
-    $("finish-status").textContent = "";
-    fillPanel();
-    showProgress();
-    save();
-  };
-  const openPanel = () => {
-    $("number-status").textContent = "";
-    $("finish-status").textContent = "";
-    $("text-details").open = false;
-    $("text-way").open = false;
-    $("place-status").textContent = "";
-    fillPanel();
-    final.showModal();
-    final.scrollTop = 0;
-    $("final-title").focus({ preventScroll: true });
-  };
-
-  $("reference").addEventListener("input", refresh);
-  $("reference").addEventListener("change", () => showReferenceError(Boolean(reference()) && !referenceOk()));
-  $("pay-later").addEventListener("click", () => {
-    after.payLater = true;
-    refresh();
-    $("step-text").scrollIntoView({ block: "nearest" });
-    [...$("send-tools").querySelectorAll("a, button, summary")].find(e => e.offsetParent)?.focus({ preventScroll: true });
-  });
   $("sent-yes").addEventListener("click", () => {
-    after = { ...after, sent: true, placed: false, changed: false, told: paid() };
-    refresh();
-    final.scrollTop = 0;
-    $("final-title").focus({ preventScroll: true });
-  });
-  /* ---- Placing the order ---- */
-
-  // Whether orders can be placed right now. True until the page knows better, so that the
-  // button does not appear late. Pressing it waits for the answer.
-  let direct = true;
-  store.ready.then(who => {
-    direct = Boolean(who.canOrder);
-    if (final.open) fillPanel();
-  });
-
-  let placing = false;
-  $("place-order").addEventListener("click", async () => {
-    if (placing) return;
-    placing = true;
-    const status = $("place-status");
-    status.textContent = "Sending your order…";
-    const value = id => $(id).value.trim();
-    const now = Date.now();
-    // Letters at the end, because two customers can get the same number
-    after.key ||= `${after.number}-${Math.random().toString(36).slice(2, 8)}`;
-    const items = chosen().map(c => [c.stock, count(c)]);
-    const { lines, total: price, jars: n, weight: grams } = priceOf(items);
-    const order = {
-      number: after.number, placed: after.first ||= now, changed: after.placed ? now : 0,
-      name: value("customer"), mobile: value("mobile"), way: way(), day: way() === "Pick-up" ? value("day") : "",
-      outside: outside(), address: way() === "Delivery" ? address() : "",
-      ...(outside() ? { province: value("province"), courier: mainCourier().name, weight: grams, fee: fee() } : {}),
-      pay: radio("pay"), reference: paid() ? reference() : "", notes: value("notes"),
-      items, lines, total: price, jars: n
-    };
-    save();
-    try {
-      if (!(await store.ready).canOrder) {
-        direct = false;
-        placing = false;
-        fillPanel();
-        return;
-      }
-      await store.placeOrder(after.key, order);
-      after = { ...after, sent: true, placed: true, changed: false, told: Boolean(order.reference) };
-      status.textContent = "";
-      refresh();
-      final.scrollTop = 0;
-      $("final-title").focus({ preventScroll: true });
-    } catch (error) {
-      // The team confirmed the order already, so it can't change here anymore
-      if (error?.code === "started") { after.locked = true; refresh(); }
-      // The prices, stock or open days changed after the page was opened
-      const changed = error?.code === "changed";
-      status.textContent = after.locked ? "" : changed
-        ? `${error.message}, so your order is not sent. Press “Change this order”, check it, and finalize it again.`
-        : ["order", "many", "key"].includes(error?.code)
-        ? `We could not take your order here. ${error.message}. You can text it to us instead.`
-        : "We could not reach the shop, so your order is not sent. Check your internet and press the button again, or text the order.";
-      if (!changed) $("text-way").open = true;
-    }
-    placing = false;
-  });
-
-  // Someone who pays after placing the order sends the reference number by itself
-  $("send-reference").addEventListener("click", async () => {
-    if (placing) return;
-    showReferenceError(!paid());
-    if (!paid()) return $("reference").focus();
-    placing = true;
-    $("reference-status").textContent = "Sending the reference number…";
-    try {
-      await store.sendReference(after.key, reference());
-      after.told = true;
-      $("reference-status").textContent = "";
-      refresh();
-      $("final-title").focus();
-    } catch {
-      $("reference-status").textContent = "That was not sent. Check your internet and try again, or text us the number.";
-    }
-    placing = false;
-  });
-
-  $("send-again").addEventListener("click", () => {
-    after.sent = false;
-    refresh();
-  });
-
-  // Closing by any button or key goes back to the order, just like the Back button
-  $("close-final").addEventListener("click", () => final.close());
-  $("change-order").addEventListener("click", () => final.close());
-  final.addEventListener("close", () => {
-    if (location.hash !== "#send-order") return;
-    if (history.state?.panel) history.back();
-    else location.hash = "order";
+    if (problems().length || cartProblem()) return void form.requestSubmit();
+    finish(false);
   });
 
   const copy = async (text, status, done, byHand) => {
@@ -723,57 +600,109 @@ export let addToOrder, addBundle, showShop;
       return "Copying is blocked here. The number is selected, so copy it by hand.";
     }));
 
-  let sure = false;
-  $("finish").addEventListener("click", () => {
-    // Starting over erases this order, so ask once if it was never sent
-    if (!after.sent && !sure) {
-      sure = true;
-      $("finish-status").textContent = "You have not sent this order yet, so we will not receive it. Press \"Start a new order\" again to erase it.";
-      return;
+  /* ---- 3. "Thank you", with the payment ---- */
+
+  const fillThanks = () => {
+    if (!last) return;
+    const app = accountOf(last.pay);
+    $("thanks-number").textContent = `Order ${last.number}`;
+    $("thanks-title").textContent = `Thank you, ${last.name}!`;
+    $("thanks-lead").textContent = `${last.placed ? "Your order is placed." : "Your order is sent."} We will text ${last.mobile} to confirm it. ${last.arrives}`.trim();
+    fillSide($("thanks-side"), Object.fromEntries(["lines", "jars", "cost", "total", "delivery"].map(k => [k, last[k]])));
+    fillDetails($("thanks-details"), last.details.map(([name, text]) =>
+      [name, name === "Payment" && app ? `${text}, ${last.reference ? `reference ${last.reference}` : "not paid yet"}` : text]));
+
+    const amount = pesos(last.total), done = Boolean(last.reference);
+    $("pay-title").textContent = !app ? `Pay ${amount} in cash` : done ? "Payment sent" : `Pay ${amount} with ${app.name}`;
+    $("pay-account").hidden = !app || done;
+    $("reference-field").hidden = !app || done || !last.placed;
+    $("pay-text").textContent = !app
+      ? `Pay when you pick up your order at 📍 Doongan, Butuan City. Show order number ${last.number}.`
+      : done ? `We have your reference number, ${last.reference}, and will check the payment.`
+      : last.placed ? "" : `After you pay, text us the reference number and your order number, ${last.number}.`;
+    if (!app) return;
+    $("thank-you").querySelectorAll(".app").forEach(e => { e.textContent = app.name; });
+    $("pay-amount").textContent = amount;
+    $("pay-number").textContent = app.number;
+    // The account name and the QR code show once the business has added them
+    $("pay-owner").textContent = app.owner;
+    $("pay-owner").hidden = $("pay-owner-label").hidden = !app.owner;
+    $("pay-qr").hidden = $("pay-scan").hidden = !app.qr;
+    $("pay-copy").classList.toggle("for-touch", Boolean(app.qr));
+    if (app.qr) Object.assign($("pay-qr"), { src: app.qr, alt: `QR code for ${app.name} ${app.number}` });
+    $("reference").inputMode = app.digits ? "numeric" : "text";
+    $("reference-hint").textContent = `${app.name} shows it after you pay. ${app.digits ? "It has numbers only." : "It has letters or numbers."}`;
+  };
+
+  const showReferenceError = text => {
+    $("reference-error").textContent = text;
+    if (text) $("reference").setAttribute("aria-invalid", "true");
+    else $("reference").removeAttribute("aria-invalid");
+  };
+  $("reference").addEventListener("input", () => showReferenceError(""));
+  $("reference").addEventListener("keydown", e => { if (e.key === "Enter") $("send-reference").click(); });
+  $("send-reference").addEventListener("click", async () => {
+    if (sending) return;
+    const app = accountOf(last.pay), number = $("reference").value.replace(/\s/g, "");
+    const ok = app.digits ? /^\d{6,}$/.test(number) : /^(?=.*\d)[a-z\d]{6,}$/i.test(number);
+    showReferenceError(ok ? "" : !number ? `Type the number that ${app.name} shows after you pay.`
+      : `Check the number in ${app.name} and type it again. ${app.digits ? "It has numbers only, 6 or more." : "It has 6 or more letters and numbers."}`);
+    if (!ok) return $("reference").focus();
+    sending = true;
+    $("reference-status").textContent = "Sending the reference number…";
+    try {
+      await store.sendReference(last.key, number);
+      last.reference = number;
+      $("reference-status").textContent = "";
+      update();
+      fillThanks();
+      $("pay-box").scrollIntoView({ block: "center" });
+    } catch {
+      $("reference-status").textContent = "That was not sent. Check your internet and try again, or text us the number.";
     }
-    sure = false;
-    after = {};
-    undo = null;
-    picking = false;
-    $("reference").value = "";
-    form.reset();
-    form.classList.remove("checked");
-    clearErrors();
-    update();
-    location.hash = "products";
-    route();
+    sending = false;
   });
 
-  // Clearing empties the jars only. The name, address and other details stay.
-  $("clear-order").addEventListener("click", () => takeOut("Order cleared.", {}));
+  /* ---- Which page shows. Any address that is not in the list shows the shop. ---- */
 
-  // #order shows the order page, #send-order also opens the panel, any other link shows the shop
+  const PAGES = { "#order": "order", "#checkout": "checkout", "#thank-you": "thank-you" };
+  const VIEWS = ["shop", "order", "checkout", "thank-you"];
   const route = () => {
-    const sending = location.hash === "#send-order" && after.number && !problems().length;
-    if (location.hash === "#send-order" && !sending) {
+    // No checkout without jars, and no thanks without an order
+    if ((location.hash === "#checkout" && cartProblem()) || (location.hash === "#thank-you" && !last)) {
       try { history.replaceState(null, "", "#order"); } catch {}
     }
-    const view = ["#order", "#send-order"].includes(location.hash) ? "order" : "shop";
-    if (!sending && final.open) final.close();
-    if ($(view).hidden) {
-      ["shop", "order"].forEach(id => { $(id).hidden = id !== view; });
+    const view = PAGES[location.hash] || "shop";
+    if ($(view).hidden || !document.body.dataset.view) {
+      document.body.dataset.view = view;
+      VIEWS.forEach(id => { $(id).hidden = id !== view; });
       const target = location.hash.length > 1 && $(location.hash.slice(1));
-      if (target && target !== $("order")) target.scrollIntoView({ behavior: "instant" });
+      if (view === "shop" && target) target.scrollIntoView({ behavior: "instant" });
       else scrollTo({ top: 0, behavior: "instant" });
+      if (view === "thank-you") $("thanks-title").focus({ preventScroll: true });
     }
-    if (sending && !final.open) openPanel();
+    if (view === "order" && wanted) {
+      const row = wanted;
+      // The page starts at the top, and moves only if the product would be below the screen
+      const below = () => row.getBoundingClientRect().bottom > innerHeight - 90;
+      if (below()) $("part-jars").scrollIntoView({ behavior: "instant" });
+      if (below()) row.scrollIntoView({ behavior: "instant" });
+      row.classList.add("wanted");
+      setTimeout(() => row.classList.remove("wanted"), 2500);
+    }
+    wanted = null;
   };
   addEventListener("hashchange", route);
 
   // The summary stays in view. When it is taller than the window, its bottom with the button stays in view.
-  const summary = form.querySelector(".summary");
-  const stick = () => summary.style.setProperty("--stick", `${Math.min(92, innerHeight - summary.offsetHeight - 16)}px`);
+  const summary = cart.querySelector(".summary");
+  const stick = () => summary.style.setProperty("--stick", `${Math.min(126, innerHeight - summary.offsetHeight - 16)}px`);
   new ResizeObserver(stick).observe(summary);
   addEventListener("resize", stick);
 
   // The bar on small screens steps aside once the button of the summary is reached
-  new IntersectionObserver(([entry]) => form.classList.toggle("summary-seen", entry.isIntersecting), { root: document, rootMargin: "99999px 0px 0px" })
-    .observe(form.querySelector(".summary .finalize"));
+  new IntersectionObserver(([entry]) => cart.classList.toggle("summary-seen", entry.isIntersecting), { root: document, rootMargin: "99999px 0px 0px" })
+    .observe(cart.querySelector(".summary .go-checkout"));
 
   // The lists of provinces, barangays and pick-up days. Each day has the form 2026-12-30 as its value.
   const dateAfter = days => {
@@ -799,7 +728,7 @@ export let addToOrder, addBundle, showShop;
   };
   fillDays();
 
-  // What the team sets on the admin page: prices, stock, courier fees, days, and whether the shop is open
+  // What the team sets on the admin page: prices, stock, delivery fee, days, and whether the shop is open
   showShop = () => {
     PRODUCTS.forEach(p => p.sizes.forEach((s, i) => {
       const id = `${p.id}-${i}`;
@@ -808,26 +737,25 @@ export let addToOrder, addBundle, showShop;
       document.querySelectorAll(`[data-stock="${id}"]`).forEach(e => {
         e.textContent = left === 0 ? "Sold out" : left <= 5 ? `Only ${left} left` : "";
       });
-      const size = $(`${p.id}-size-${i}`);
-      if (size) size.disabled = !left;
-      if (size?.disabled) size.checked = false;
     }));
     $("shop-notice").hidden = shop.open && !shop.notice;
     $("shop-notice").textContent = `${shop.open ? "" : "We are not taking orders right now. "}${shop.notice}`;
     fillDays();
     document.querySelectorAll("[data-courier]").forEach(e => { e.textContent = mainCourier().name; });
+    document.querySelectorAll("[data-fee]").forEach(e => { e.textContent = pesos(deliveryFee()); });
     update();
+    fillThanks();
   };
   shop.onChange.push(() => showShop());
 
   // The order is kept on this device, so a refresh or a trip to the e-wallet app loses
   // nothing. After three days only the jars come back, not the name and address.
-  const TYPED = ["street", "barangay", "far-barangay", "city", "day", "customer", "mobile", "notes", "reference", "province"];
+  const TYPED = ["street", "barangay", "far-barangay", "city", "day", "customer", "mobile", "notes", "province"];
   const state = () => ({
     jars: amounts(),
     radios: ["way", "area", "pay"].map(radio),
-    typed: TYPED.map(id => $(id).value),
-    after, time: Date.now()
+    fields: Object.fromEntries(TYPED.map(id => [id, $(id).value])),
+    attempt, last, time: Date.now()
   });
   let restored = false;
   const save = () => {
@@ -835,14 +763,19 @@ export let addToOrder, addBundle, showShop;
     try { localStorage.setItem("itang-my-order", JSON.stringify(state())); } catch {}
   };
   const restore = old => {
-    if (old?.jars) choices.forEach(c => { $(c.id).value = Math.min(99, Math.max(0, Math.round(old.jars[c.id]) || 0)); });
-    if (old && Date.now() - old.time < 3 * 24 * 3600 * 1000) {
-      ["way", "area", "pay"].forEach((name, i) => form.querySelectorAll(`[name=${name}]`).forEach(r => { r.checked = r.value === old.radios[i]; }));
-      TYPED.forEach((id, i) => { $(id).value = old.typed[i] ?? ""; });
-      after = old.after || {};
+    // An order that an older version of this page already sent does not come back
+    if (old?.jars && !old.after?.sent) choices.forEach(c => { $(c.id).value = Math.min(99, Math.max(0, Math.round(old.jars[c.id]) || 0)); });
+    const recent = time => Date.now() - time < 3 * 24 * 3600 * 1000;
+    if (old && recent(old.time)) {
+      ["way", "area", "pay"].forEach((name, i) => form.querySelectorAll(`[name=${name}]`).forEach(r => { r.checked = r.value === old.radios?.[i]; }));
+      TYPED.forEach(id => { $(id).value = old.fields?.[id] ?? ""; });
+      attempt = old.attempt || null;
     }
+    last = old?.last && recent(old.last.time) ? old.last : null;
     restored = true;
+    if (Object.values(setsIn(amounts())).some(Boolean)) putFirst("bundle-part");
     update();
+    fillThanks();
   };
   let old = null;
   try {

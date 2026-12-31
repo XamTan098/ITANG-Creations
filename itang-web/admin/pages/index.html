@@ -6,28 +6,35 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="images/logo.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=Fredoka:wght@600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Public+Sans:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
-<div id="team-bar" hidden><a class="link" id="see-shop" target="_blank" rel="noopener">See the shop</a> <button type="button" class="link" id="sign-out">Sign out</button></div>
-
-<header>
-  <a class="brand" href="#overview"><img src="images/logo.png" alt="" width="240" height="240">ITANG admin</a>
-  <nav id="admin-nav" aria-label="Admin" hidden>
-    <a href="#overview">Overview</a>
-    <a href="#orders">Orders <b id="new-count"></b></a>
-    <a href="#products">Products</a>
-    <a href="#sales">Sales</a>
-    <a href="#customers">Customers</a>
-    <a href="#settings">Settings</a>
-  </nav>
+<div class="top-bars">
+<div class="strip" id="admin-strip" hidden><p id="strip-shop"></p><p id="strip-new"></p></div>
+<header class="shop-head">
+  <a class="brand" href="#overview"><img src="images/logo.png" alt="" width="240" height="240"><span>ITANG&nbsp;Peanut Creations</span> <small>Admin</small></a>
+  <div id="admin-links" hidden>
+    <a class="head-link" id="see-shop" target="_blank" rel="noopener" title="See the shop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v10h16V10M2.5 9.5L5 4h14l2.5 5.5a3 3 0 0 1-6.3 0 3.2 3.2 0 0 1-6.4 0 3 3 0 0 1-6.3 0zM10 20v-6h4v6"/></svg><span>See the shop</span></a>
+    <button type="button" class="head-link" id="sign-out" title="Sign out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H5v16h9M10 12h11M17 8l4 4-4 4"/></svg><span>Sign out</span></button>
+    <a class="head-link order-link" href="#orders" title="New orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17V11a7 7 0 0 1 14 0v6l1.5 1.5h-17zM10 21h4"/></svg><span class="hidden-text">New orders</span> <b id="new-count"></b></a>
+  </div>
 </header>
+</div>
+<nav id="admin-nav" class="sections" aria-label="Admin" hidden>
+  <a href="#overview">Overview</a>
+  <a href="#orders">Orders</a>
+  <a href="#products">Products</a>
+  <a href="#sales">Sales</a>
+  <a href="#customers">Customers</a>
+  <a href="#settings">Settings</a>
+</nav>
 
 <main id="admin" class="band">
   <p id="admin-wait" role="status">Opening the admin page…</p>
-  <form id="login" hidden novalidate>
+  <form id="login" class="box" hidden novalidate>
+    <img src="images/logo.png" alt="" width="240" height="240">
     <h1>Admin sign in</h1>
     <p>For the people who run ITANG Peanut Creations.</p>
     <input type="text" autocomplete="username" value="ITANG admin" hidden>
@@ -43,25 +50,26 @@
     <section data-page="overview">
       <h1>Overview</h1>
       <div class="tiles" id="tiles"></div>
-      <div class="two">
-        <div>
+      <div class="two boxes">
+        <div class="box">
           <h2>Deliveries in Butuan City</h2>
           <p id="city-sum"></p>
           <ul class="short-list" id="city-list"></ul>
         </div>
-        <div>
+        <div class="box">
           <h2>Outside the city, by <span id="courier-name"></span></h2>
           <p id="courier-sum"></p>
           <ul class="short-list" id="courier-list"></ul>
         </div>
-        <div>
+        <div class="box">
           <h2>Pick-ups today and tomorrow</h2>
           <ul class="short-list" id="due-list"></ul>
         </div>
-        <div>
+        <div class="box">
           <h2>Jars to prepare</h2>
           <p>For orders that are confirmed or being prepared.</p>
-          <table id="jars-table"></table>
+          <ul class="jar-list" id="jars-list"></ul>
+          <p class="total" id="jars-all"><span></span><span></span></p>
         </div>
       </div>
     </section>
@@ -70,9 +78,9 @@
       <div class="page-top"><h1>Orders</h1> <button type="button" class="button main" id="add-order">Add a texted order</button></div>
       <div class="chips" id="status-tabs" role="group" aria-label="Show orders by status"></div>
       <div class="tools">
-        <div><label for="find">Search by name, mobile, order or tracking number</label><input id="find" type="search" autocomplete="off"></div>
-        <div><label for="sort">Sort by</label><select id="sort"><option value="new">Newest order first</option><option value="day">Expected day, soonest first</option></select></div>
+        <div class="find"><label for="find">Search by name, mobile, order or tracking number</label><input id="find" type="search" autocomplete="off"></div>
         <div><label for="where">Show</label><select id="where"><option value="all">All places</option><option value="city">Deliveries in Butuan City</option><option value="courier">Outside the city, by courier</option><option value="pickup">Pick-ups</option></select></div>
+        <div><label for="sort">Sort by</label><select id="sort"><option value="new">Newest order first</option><option value="day">Expected day, soonest first</option></select></div>
       </div>
       <p id="orders-empty" role="status"></p>
       <ul id="orders-list"></ul>
@@ -80,12 +88,22 @@
 
     <section data-page="products" hidden>
       <h1>Products</h1>
-      <p>Customers see a new price or stock within a minute. Orders that were already placed keep their price.</p>
-      <form id="products-form" novalidate>
-        <div id="products-list"></div>
-        <p>Leave the stock empty if you do not count the jars. With a number, the page takes jars off when you confirm an order, and shows “Sold out” at 0.</p>
-        <p class="error" id="products-error" role="alert"></p>
-        <div class="save"><button class="button main">Save products</button> <span role="status" id="products-status"></span></div>
+      <form class="with-side" id="products-form" novalidate>
+        <div>
+          <h2>Single jars</h2>
+          <div id="products-list"></div>
+          <h2>Merienda bundles</h2>
+          <p>Their prices follow the jar prices above.</p>
+          <div class="set-grid" id="bundles-list"></div>
+        </div>
+        <aside class="summary">
+          <h2>Save your changes</h2>
+          <p>Customers see a new price or stock within a minute. Orders that were already placed keep their price.</p>
+          <p>Leave the stock empty if you do not count the jars. With a number, the page takes jars off when you confirm an order, and shows “Sold out” at 0.</p>
+          <p class="error" id="products-error" role="alert"></p>
+          <button class="button main">Save products</button>
+          <p class="saved" role="status" id="products-status"></p>
+        </aside>
       </form>
     </section>
 
@@ -95,56 +113,79 @@
       </div>
       <p>Only orders that were delivered or picked up count as sales. Delivery fees are not included.</p>
       <div class="tiles" id="sales-tiles"></div>
-      <h2>Sales <span id="chart-by"></span></h2>
-      <p id="chart-read" role="status"></p>
-      <div id="chart" tabindex="0" role="img"></div>
-      <details><summary>See the numbers as a table</summary><table id="chart-table"></table></details>
-      <h2>Jars sold</h2>
-      <table id="sold-table"></table>
+      <div class="with-side">
+        <div class="box">
+          <h2>Sales <span id="chart-by"></span></h2>
+          <p id="chart-read" role="status"></p>
+          <div id="chart" tabindex="0" role="img"></div>
+          <details><summary>See the numbers as a table</summary><table id="chart-table"></table></details>
+        </div>
+        <aside class="summary">
+          <h2>Jars sold</h2>
+          <ul class="jar-list" id="sold-list"></ul>
+        </aside>
+      </div>
     </section>
 
     <section data-page="customers" hidden>
       <h1>Customers</h1>
       <p>Made from the orders. Orders with the same mobile number are one customer.</p>
       <p id="customers-empty"></p>
-      <ul class="short-list" id="customers-list"></ul>
+      <ul class="short-list cards" id="customers-list"></ul>
     </section>
 
     <section data-page="settings" hidden>
       <h1>Settings</h1>
-      <form id="shop-form" novalidate>
-        <h2>Taking orders</h2>
-        <label class="check"><input type="checkbox" id="set-open"> <span>The shop takes orders</span></label>
-        <div class="fields">
-          <div class="wide"><label for="set-notice">Notice on top of the shop (optional)</label><input id="set-notice" maxlength="200" aria-describedby="set-notice-hint"><p class="hint" id="set-notice-hint">For example: No deliveries on January 1.</p></div>
+      <form class="with-side" id="shop-form" novalidate>
+        <div class="boxes">
+          <div class="box">
+            <h2>Taking orders</h2>
+            <label class="check"><input type="checkbox" id="set-open"> <span>The shop takes orders</span></label>
+            <div class="fields">
+              <div class="wide"><label for="set-notice">Notice on top of the shop (optional)</label><input id="set-notice" maxlength="200" aria-describedby="set-notice-hint"><p class="hint" id="set-notice-hint">For example: No deliveries on January 1.</p></div>
+            </div>
+          </div>
+          <div class="box">
+            <h2>Delivery outside Butuan City</h2>
+            <p>One fee for every place outside Butuan City, however many jars. It is added to what customers pay. Delivery within the city is free.</p>
+            <div class="fields"><div><label for="set-fee">Delivery fee in pesos</label><input id="set-fee" type="number" inputmode="numeric" min="0" max="9999" aria-describedby="set-fee-hint"></div><p class="hint" id="set-fee-hint">J&amp;T Express charges you by weight and place: about ₱85 to ₱215 up to 3 kg, and more for heavier parcels (December 2026).</p></div>
+          </div>
+          <div class="box">
+            <h2>Pick-up days that customers can choose</h2>
+            <p>Deliveries have no day to choose. In the city they arrive today or tomorrow, while stock lasts.</p>
+            <div class="fields">
+              <div><label for="set-first">Earliest, days from today</label><input id="set-first" type="number" inputmode="numeric" min="0" max="30"><p class="hint">0 is today, 1 is tomorrow</p></div>
+              <div><label for="set-last">Latest, days from today</label><input id="set-last" type="number" inputmode="numeric" min="0" max="60"></div>
+            </div>
+            <fieldset class="days"><legend>No pick-ups or deliveries every</legend><div id="set-closed"></div></fieldset>
+          </div>
+          <div class="box">
+            <h2>Payment</h2>
+            <p>Customers pay with GCash or Maya. Cash is only for pick-up. They check the account name before they send money.</p>
+            <div class="fields" id="set-owners"></div>
+          </div>
         </div>
-        <h2>Delivery outside Butuan City</h2>
-        <p>The main courier brings these orders, and its fees are added to what customers pay. Fees change, so compare them with the price list of the courier from time to time. The first fees are from December 30, 2026.</p>
-        <div class="fields"><div><label for="set-courier">Main courier</label><select id="set-courier"></select></div>
-          <div><label for="compare-area">Compare the fees to</label><select id="compare-area"></select></div></div>
-        <table id="compare-table"></table>
-        <p id="compare-result" role="status"></p>
-        <div id="set-fees"></div>
-        <h2>Pick-up days that customers can choose</h2>
-        <p>Deliveries have no day to choose. In the city they arrive today or tomorrow, while stock lasts.</p>
-        <div class="fields">
-          <div><label for="set-first">Earliest, days from today</label><input id="set-first" type="number" inputmode="numeric" min="0" max="30"><p class="hint">0 is today, 1 is tomorrow</p></div>
-          <div><label for="set-last">Latest, days from today</label><input id="set-last" type="number" inputmode="numeric" min="0" max="60"></div>
-        </div>
-        <fieldset class="days"><legend>No pick-ups or deliveries every</legend><div id="set-closed"></div></fieldset>
-        <h2>E-wallet account names</h2>
-        <p>Customers check this name before they send money.</p>
-        <div class="fields" id="set-owners"></div>
-        <p class="error" id="shop-error" role="alert"></p>
-        <div class="save"><button class="button main">Save settings</button> <span role="status" id="shop-saved"></span></div>
+        <aside class="summary">
+          <h2>Save your changes</h2>
+          <p>Customers see the new settings within a minute.</p>
+          <p class="error" id="shop-error" role="alert"></p>
+          <button class="button main">Save settings</button>
+          <p class="saved" role="status" id="shop-saved"></p>
+        </aside>
       </form>
-      <h2>Alerts for new orders</h2>
-      <p>For this device only. They work while this admin site is open, also when another tab or program is in front.</p>
-      <label class="check"><input type="checkbox" id="set-sound"> <span>Ring a bell</span></label>
-      <label class="check"><input type="checkbox" id="set-pop"> <span>Show a pop-up</span></label>
-      <div class="save"><button type="button" class="outline" id="try-alert">Try it</button> <span role="status" id="alert-status"></span></div>
-      <h2>Password</h2>
-      <p>Everyone who knows the password can open this admin site. To change it, change ADMIN_PASSWORD in the file server/config.js, then start the site again. That also signs everyone out.</p>
+      <div class="two boxes more-settings">
+        <div class="box">
+          <h2>Alerts for new orders</h2>
+          <p>For this device only. They work while this admin site is open, also when another tab or program is in front.</p>
+          <label class="check"><input type="checkbox" id="set-sound"> <span>Ring a bell</span></label>
+          <label class="check"><input type="checkbox" id="set-pop"> <span>Show a pop-up</span></label>
+          <div class="save"><button type="button" class="outline" id="try-alert">Try it</button> <span role="status" id="alert-status"></span></div>
+        </div>
+        <div class="box">
+          <h2>Password</h2>
+          <p>Everyone who knows the password can open this admin site. To change it, change ADMIN_PASSWORD in the file server/config.js, then start the site again. That also signs everyone out.</p>
+        </div>
+      </div>
     </section>
   </div>
 
@@ -177,6 +218,14 @@
     </form>
   </dialog>
 </main>
+
+<footer class="foot">
+  <div class="foot-end foot-admin">
+    <a class="brand" href="#overview"><img src="images/logo.png" alt="" width="240" height="240"><span>ITANG Peanut Creations</span></a>
+    <span>For the people who run the shop.</span>
+    <span id="foot-links" hidden><a id="foot-shop" target="_blank" rel="noopener">See the shop</a><button type="button" class="link" id="foot-out">Sign out</button></span>
+  </div>
+</footer>
 
 <script type="module" src="admin.js"></script>
 
