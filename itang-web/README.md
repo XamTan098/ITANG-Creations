@@ -2,7 +2,7 @@
 
 A web system for ITANG Peanut Creations, a small business in Doongan, Butuan City that makes peanut butter and tablea cocoa. Customers order on the shop site, and the business handles the orders on a separate admin site.
 
-Made for IT101 and IS108 (Human-Computer Interaction).
+Made for IT101 (Human-Computer Interaction).
 
 ## Objectives
 
